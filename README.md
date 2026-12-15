@@ -12,8 +12,14 @@ Tablero gerencial web de la fuerza de venta de campo (ventas y producción).
 6. Clientes cortados
 7. Comparativo diario
 8. Resumen gerencial
+9. Equipos y supervisores (avance, ritmo, proyección y producción diaria por equipo)
 
 Se filtra por mes, jefatura, equipo, supervisor y vendedor.
+
+## Data actual
+
+Reporte campo de diciembre 2026, con ventas e instalaciones al 14/12/2026 (25.423 registros,
+272 vendedores y 13 equipos con meta).
 
 ## Cómo funciona
 
