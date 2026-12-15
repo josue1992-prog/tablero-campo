@@ -2,9 +2,11 @@
 // Cifra (o vuelve a cifrar con otra clave) la data del tablero.
 //
 // Uso:
-//   node herramientas/cifrar.mjs --id NUEVO_ID --clave NUEVA_CLAVE [--id-actual ID --clave-actual CLAVE]
+//   node herramientas/cifrar.mjs --id NUEVO_ID --clave NUEVA_CLAVE [--id-actual ID --clave-actual CLAVE] [--archivo planos/index.html]
 //
 // - Cifra la data incluida en index.html y, si existe, data.json.
+// - Con --archivo cifra solo la data de esa página (por ejemplo planos/index.html, el tablero de planos)
+//   y el data.json de su misma carpeta, si existe.
 // - Si la data ya está cifrada, hay que dar --id-actual y --clave-actual para descifrarla primero.
 // - Cifrado AES-GCM 256 con clave derivada por PBKDF2-SHA256 (igual que en el navegador).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -42,16 +44,16 @@ const salt = crypto.getRandomValues(new Uint8Array(16));
 const key = await derivar(args.id, args.clave, salt, ITER);
 const abrir = async txt => { const o = JSON.parse(txt); return o.enc ? descifrar(o, args['id-actual'], args['clave-actual']) : txt; };
 
-const rutaHtml = join(raiz, 'index.html');
+const rutaHtml = join(raiz, args.archivo || 'index.html');
 const html = readFileSync(rutaHtml, 'utf8');
 const re = /(<script id="seed" type="application\/json">)([\s\S]*?)(<\/script>)/;
 const m = html.match(re);
-if (!m) { console.error('No se encontró la data (<script id="seed">) en index.html'); process.exit(1); }
+if (!m) { console.error('No se encontró la data (<script id="seed">) en ' + (args.archivo || 'index.html')); process.exit(1); }
 const seed = await abrir(m[2]);
 writeFileSync(rutaHtml, html.replace(re, (_, a, __, c) => a + '\u0000' + c).replace('\u0000', await cifrar(seed, key, salt)));
-console.log('index.html: data cifrada.');
+console.log((args.archivo || 'index.html') + ': data cifrada.');
 
-const rutaJson = join(raiz, 'data.json');
+const rutaJson = join(dirname(rutaHtml), 'data.json');
 if (existsSync(rutaJson)) {
   writeFileSync(rutaJson, await cifrar(await abrir(readFileSync(rutaJson, 'utf8')), key, salt));
   console.log('data.json: data cifrada.');
