@@ -77,8 +77,10 @@ inteligencia comercial para el día a día del supervisor.
 
 1. **Resumen**: KPIs del período vs. el anterior, proyección de cierre del mes, «Qué hacer hoy»
    (planos para barrer, planos que se enfriaron, supervisor a acompañar, ventas por instalar) y hallazgos.
-2. **Mapa comercial**: mapa real (Leaflet + OpenStreetMap/CARTO) con capas de planos por penetración,
-   oportunidad o ventas, ventas por canal y mapa de calor. Clic en un plano abre su ficha.
+2. **Mapa comercial**: mapa real (Leaflet) con fondo de calles (OpenStreetMap), claro o satélite (Esri),
+   todos sin clave de API, y los límites distritales del Perú (INEI). Capas: distritos coloreados por
+   ventas o penetración (clic en un distrito lo filtra), planos por penetración, oportunidad o ventas,
+   ventas por canal y mapa de calor. Clic en un plano abre su ficha.
 3. **Penetración de planos**: el panel del Excel (umbral, criterio, rangos de penetración, provincias,
    top 10, matriz penetración vs. instalaciones, detalle descargable en CSV).
 4. **Ventas por canal**: el panel del Excel (canal, red, planos bajo/sobre umbral, distritos, top planos
@@ -109,3 +111,6 @@ Para cambiar el ID o la clave de este tablero (por ejemplo, para usar los mismos
 ```bash
 node herramientas/cifrar.mjs --archivo planos/index.html --id NUEVO_ID --clave NUEVA_CLAVE --id-actual ID_ACTUAL --clave-actual CLAVE_ACTUAL
 ```
+
+Los límites distritales (`planos/vendor/peru_distritos.js`) vienen de
+[peru-geojson](https://github.com/juaneladio/peru-geojson) (INEI), bajo licencia Mozilla Public License 2.0.
