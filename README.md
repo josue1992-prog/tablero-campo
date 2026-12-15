@@ -64,3 +64,48 @@ node herramientas/cifrar.mjs --id NUEVO_ID --clave NUEVA_CLAVE --id-actual ID_AC
 Vuelve a cifrar `index.html` y `data.json` (si existe). Luego hay que subir ambos archivos al
 repositorio. La contraseña nunca se guarda en el repositorio: si se pierde, no hay forma de recuperar
 la data cifrada (habría que volver a cargar el Excel en una copia sin cifrar).
+
+---
+
+# Planos y Ventas (`planos/`)
+
+Segundo tablero, en `planos/index.html` (en línea: `…/tablero-campo/planos/`). Replica y amplía los dos
+paneles del Excel **DASHBOARD_ZONAS_DATA** («Planos Penetración» y «Ventas por Canal») y suma
+inteligencia comercial para el día a día del supervisor.
+
+## Pestañas
+
+1. **Resumen**: KPIs del período vs. el anterior, proyección de cierre del mes, «Qué hacer hoy»
+   (planos para barrer, planos que se enfriaron, supervisor a acompañar, ventas por instalar) y hallazgos.
+2. **Mapa comercial**: mapa real (Leaflet + OpenStreetMap/CARTO) con capas de planos por penetración,
+   oportunidad o ventas, ventas por canal y mapa de calor. Clic en un plano abre su ficha.
+3. **Penetración de planos**: el panel del Excel (umbral, criterio, rangos de penetración, provincias,
+   top 10, matriz penetración vs. instalaciones, detalle descargable en CSV).
+4. **Ventas por canal**: el panel del Excel (canal, red, planos bajo/sobre umbral, distritos, top planos
+   y supervisores, origen, planes, detalle y supervisor × mes).
+5. **Supervisores**: ranking con % instaladas, % caídas, ticket, vendedores, proyección del mes y ficha.
+6. **Día a día**: ventas diarias, calendario, día × hora, proyección por supervisor y tiempos de instalación.
+7. **Oportunidades**: puntaje 0–100 por plano, categorías (Atacar ya, Reactivar, Acelerar, Cuidar calidad,
+   Mantener, Saturado), potencial a una meta de penetración y plan de trabajo para copiar a WhatsApp.
+
+Filtros globales: período (desde/hasta), región, provincia, distrito, supervisor, canal, red, fecha base
+(venta o instalación), plano/zona y «solo ventas a considerar».
+
+## Actualizar la data
+
+Requiere Python 3 con pandas y openpyxl, y Node.js 18+:
+
+```bash
+python3 herramientas/preparar_planos.py RUTA/DASHBOARD_ZONAS_DATA.xlsx
+node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE
+```
+
+El primer paso deja la data **sin cifrar** dentro de `planos/index.html`; el segundo la cifra. No subas el
+archivo al repositorio entre los dos pasos. La data no incluye nombres, DNI, teléfonos ni direcciones de
+clientes; las coordenadas se redondean a ~100 m.
+
+Para cambiar el ID o la clave de este tablero (por ejemplo, para usar los mismos del Tablero Campo):
+
+```bash
+node herramientas/cifrar.mjs --archivo planos/index.html --id NUEVO_ID --clave NUEVA_CLAVE --id-actual ID_ACTUAL --clave-actual CLAVE_ACTUAL
+```
