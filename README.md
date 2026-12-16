@@ -98,9 +98,13 @@ Filtros globales: período (desde/hasta), región, provincia, distrito, supervis
 Requiere Python 3 con pandas y openpyxl, y Node.js 18+:
 
 ```bash
-python3 herramientas/preparar_planos.py RUTA/DASHBOARD_ZONAS_DATA.xlsx
+python3 herramientas/preparar_planos.py RUTA/DASHBOARD_ZONAS_DATA.xlsx --mymaps "ENLACE_DEL_MAPA_DE_PLANOS_EN_GOOGLE_MY_MAPS"
 node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE
 ```
+
+`--mymaps` es el enlace del mapa de planos en Google My Maps (el que tiene `mid=...`). Con él, cada
+plano del tablero (detalle de ventas, penetración, oportunidades y mapa) tiene un botón 📍 que abre
+ese mapa centrado en el plano. El enlace queda dentro de la data cifrada; si se omite, los botones no aparecen.
 
 El primer paso deja la data **sin cifrar** dentro de `planos/index.html`; el segundo la cifra. No subas el
 archivo al repositorio entre los dos pasos. La data no incluye nombres, DNI, teléfonos ni direcciones de
