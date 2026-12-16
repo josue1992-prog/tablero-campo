@@ -98,9 +98,30 @@ Filtros globales: período (desde/hasta), región, provincia, distrito, supervis
 Requiere Python 3 con pandas y openpyxl, y Node.js 18+:
 
 ```bash
-python3 herramientas/preparar_planos.py RUTA/DASHBOARD_ZONAS_DATA.xlsx
+python3 herramientas/preparar_planos.py RUTA/DASHBOARD_ZONAS_DATA.xlsx --mymaps "ENLACE_DEL_MAPA_DE_PLANOS_EN_GOOGLE_MY_MAPS"
 node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE
 ```
+
+`--mymaps` es el enlace del mapa de planos en Google My Maps (el que tiene `mid=...`). Con él, cada
+plano del tablero (detalle de ventas, penetración, oportunidades y mapa) tiene un botón 📍 que abre
+ese mapa centrado en el plano. El enlace queda dentro de la data cifrada; si se omite, los botones no aparecen.
+
+### Polígonos de los planos (Google My Maps)
+
+El Mapa comercial dibuja cada plano con su polígono, tomado del mapa de planos de Google My Maps, junto con
+las zonas con restricción (vertical no habilitado, zona sin acceso, falta de postes…). Para actualizarlos,
+exporta el mapa desde My Maps (menú ⋮ → *Exportar a KML/KMZ* → mapa completo, **desmarcando** «Mantener los
+datos actualizados con un vínculo de red») y ejecuta:
+
+```bash
+python3 herramientas/preparar_poligonos.py RUTA/Planos_Zaaz.kmz
+node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE --id-actual ID --clave-actual CLAVE
+```
+
+El script genera `planos/poligonos.js` y `cifrar.mjs` lo cifra con la misma clave que la data del tablero.
+Cada plano se une a la data por su código (campo `codigo` o el nombre antes de « - », por ejemplo `BAG301`
+o `LI.BARRANCO.010`). Los planos que no están en la hoja de planos se muestran en gris, con sus ventas del
+período.
 
 El primer paso deja la data **sin cifrar** dentro de `planos/index.html`; el segundo la cifra. No subas el
 archivo al repositorio entre los dos pasos. La data no incluye nombres, DNI, teléfonos ni direcciones de

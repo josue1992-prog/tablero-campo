@@ -6,7 +6,7 @@
 //
 // - Cifra la data incluida en index.html y, si existe, data.json.
 // - Con --archivo cifra solo la data de esa página (por ejemplo planos/index.html, el tablero de planos)
-//   y el data.json de su misma carpeta, si existe.
+//   y el data.json y poligonos.js de su misma carpeta, si existen.
 // - Si la data ya está cifrada, hay que dar --id-actual y --clave-actual para descifrarla primero.
 // - Cifrado AES-GCM 256 con clave derivada por PBKDF2-SHA256 (igual que en el navegador).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -57,5 +57,12 @@ const rutaJson = join(dirname(rutaHtml), 'data.json');
 if (existsSync(rutaJson)) {
   writeFileSync(rutaJson, await cifrar(await abrir(readFileSync(rutaJson, 'utf8')), key, salt));
   console.log('data.json: data cifrada.');
+}
+const rutaPol = join(dirname(rutaHtml), 'poligonos.js'), PRE = 'window.PLANOS_POLIGONOS=';
+if (existsSync(rutaPol)) {
+  const t = readFileSync(rutaPol, 'utf8').trim();
+  if (!t.startsWith(PRE)) { console.error('poligonos.js no tiene el formato esperado.'); process.exit(1); }
+  writeFileSync(rutaPol, PRE + await cifrar(await abrir(t.slice(PRE.length).replace(/;$/, '')), key, salt) + ';\n');
+  console.log('poligonos.js: polígonos cifrados.');
 }
 console.log('Listo. Nuevo ID: ' + String(args.id).trim().toLowerCase());

@@ -2,7 +2,10 @@
 """Prepara la data del tablero «Planos y Ventas» a partir del Excel DASHBOARD_ZONAS_DATA.
 
 Uso:
-    python3 herramientas/preparar_planos.py RUTA_DEL_EXCEL.xlsx
+    python3 herramientas/preparar_planos.py RUTA_DEL_EXCEL.xlsx [--mymaps ENLACE_DE_GOOGLE_MY_MAPS]
+
+Con --mymaps (el enlace del mapa de planos en Google My Maps), cada plano del tablero tiene un
+botón 📍 que abre ese mapa centrado en el plano. El enlace queda dentro de la data cifrada.
 
 Lee dos hojas del Excel:
   - la hoja de planos (DASHBOARD_ZONAS_DATA_…): un plano por fila, con casas pasadas, bornes,
@@ -90,7 +93,7 @@ def coord(lat, lon):
     return round(la * 1000), round(lo * 1000)
 
 
-def main(ruta):
+def main(ruta, mymaps=''):
     hojas = pd.ExcelFile(ruta).sheet_names
     h_planos = next((h for h in hojas if h.upper().startswith('DASHBOARD_ZONAS')), None)
     if not h_planos or 'data' not in hojas:
@@ -177,6 +180,19 @@ def main(ruta):
             [int(num(r.get(m)) or 0) for m in meses], ce[0] if ce else 0, ce[1] if ce else 0,
         ])
 
+    # centro de cada distrito (mediana de las ventas), para ubicar planos sin coordenadas propias
+    dpts = {}
+    for i in range(len(cols['dist'])):
+        if cols['lat'][i]:
+            dpts.setdefault(D['dist'].lista[cols['dist'][i]], []).append((cols['lat'][i], cols['lon'][i]))
+    dist_centro = {k: [med([p[0] for p in v]), med([p[1] for p in v])] for k, v in dpts.items()}
+    mid = ''
+    if mymaps:
+        m = re.search(r'mid=([\w-]+)', mymaps)
+        mid = m.group(1) if m else (mymaps if re.fullmatch(r'[\w-]{10,}', mymaps) else '')
+        if not mid:
+            sys.exit('No se reconoce el enlace de Google My Maps (debe tener mid=...).')
+
     corte = max(x for x in cols['fv'] + cols['fa'] if x >= 0)
     ds = {
         'version': 1,
@@ -184,6 +200,8 @@ def main(ruta):
         'base': BASE.isoformat(),
         'corte': date.fromordinal(BASE.toordinal() + corte).isoformat(),
         'meses': meses,
+        'mymaps': mid,
+        'dist_centro': dist_centro,
         'campos_planos': ['cod', 'ger', 'reg', 'prov', 'dist', 'zona', 'tipo', 'entrega', 'casas', 'bornes', 'ocu',
                           'libres', 'pen', 'flx', 'nap', 'm', 'lat', 'lon'],
         'planos': planos,
@@ -202,6 +220,14 @@ def main(ruta):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
+    a = sys.argv[1:]
+    mm = ''
+    if '--mymaps' in a:
+        k = a.index('--mymaps')
+        if k + 1 >= len(a):
+            sys.exit(__doc__)
+        mm = a[k + 1]
+        del a[k:k + 2]
+    if len(a) != 1:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(a[0], mm)
