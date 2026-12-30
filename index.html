@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1B1846">
 <title>Tablero Campo · Zaaz</title>
-<meta name="claude:search" content="Tablero gerencial web de la fuerza de venta de campo con nueve paneles: ventas, instalaciones, metas, control semanal, comisiones, clientes cortados, comparativo diario y equipos y supervisores, más un resumen gerencial. Se filtra por mes, jefatura, equipo, supervisor y vendedor, y se actualiza arrastrando el Excel del reporte de campo. Diseño morado y amarillo con KPIs, gráficos de barras, líneas, donas y mapas de calor.">
+<meta name="claude:search" content="Tablero gerencial web de la fuerza de venta de campo con diez paneles: ventas, instalaciones, metas, control semanal, comisiones, clientes cortados, comparativo diario, equipos y supervisores y cobranza, más un resumen gerencial. Se filtra por mes, jefatura, equipo, supervisor y vendedor, y se actualiza arrastrando el Excel del reporte de campo. Diseño morado y amarillo con KPIs, gráficos de barras, líneas, donas y mapas de calor.">
 <style>:root{color-scheme:light}:root{
   --mor-900:#1B1846;--mor-800:#26205E;--mor-700:#352B85;--mor-600:#5B3FD1;--mor-500:#7A62E0;--mor-200:#D9D2F7;--mor-100:#EEEAFC;--mor-50:#F6F4FE;
   --ama-500:#FFC926;--ama-600:#E0A100;--ama-100:#FFF4CC;
@@ -856,6 +856,44 @@ const CALC = (() => {
     return { total: sel.length, otros, porJefAll, serie, porSup, porVen, porPlan: cnt('pl'), detalle, planes, promos, tasa: instSel ? sel.length / instSel : 0, instSel };
   }
 
+  // ---------- Cobranza (según el estado del servicio) ----------
+  // La data del tablero no incluye pagos, montos ni vencimientos: el avance se mide con el estado actual del servicio.
+  // Avance = activos ÷ (activos + cortados). Los retirados y otros estados se muestran aparte.
+  // La renta es el precio mensual del plan (promoción o, si falta, lista); no es la deuda del cliente.
+  const COB_MIN = 10; // clientes mínimos (activos + cortados) para entrar al ranking
+  const renta = r => { const p = r.pp > 0 ? r.pp : r.pl; return p > 0 ? (p >= 1000 ? p / 1000 : p) : 0; };
+  function panelCobranza(F, meses_ = 0) { // meses_: 0 = toda la cartera instalada hasta el mes; n = instalados en los últimos n meses
+    const desde = meses_ ? addMonth(F.mes, 1 - meses_) : '';
+    const deCampo = campo(F), base = deCampo.filter(r => r.am && r.am <= F.mes && r.am >= desde);
+    const hoy = R.reduce((mx, r) => Math.max(mx, r.jef && r.fa ? r.fa : 0, r.jef && r.vm ? toSerial(+r.vm.slice(0, 4), +r.vm.slice(5), r.vd) : 0), 0);
+    const nuevo = o => ({ ...o, act: 0, cort: 0, ret: 0, otr: 0, renta: 0 });
+    const suma = (o, r) => { if (r.est === 'ACTIVO') o.act++; else if (r.est === 'CORTADO') { o.cort++; o.renta += renta(r); } else if (r.est === 'RETIRADO') o.ret++; else o.otr++; };
+    const cierra = o => { o.cart = o.act + o.cort; o.av = o.cart ? o.act / o.cart : null; return o; };
+    const T = nuevo({}), otros = {};
+    base.forEach(r => { suma(T, r); if (!['ACTIVO', 'CORTADO', 'RETIRADO'].includes(r.est)) { const k = r.est || 'SIN ESTADO'; otros[k] = (otros[k] || 0) + 1; } });
+    cierra(T);
+    const agrupa = (key, info) => {
+      const m = new Map();
+      base.forEach(r => { const k = key(r); let o = m.get(k); if (!o) m.set(k, o = nuevo({ ...info(r), ult: 0 })); if (r.fa >= o.ult) { o.ult = r.fa; Object.assign(o, info(r)); } suma(o, r); });
+      const rows = [...m.values()].map(cierra).filter(o => o.cart);
+      const enR = rows.filter(o => o.cart >= COB_MIN).sort((a, b) => b.av - a.av || b.cart - a.cart).map((o, i) => ({ ...o, pos: i + 1 }));
+      return enR.concat(rows.filter(o => o.cart < COB_MIN).sort((a, b) => b.cart - a.cart).map(o => ({ ...o, pos: 0 })));
+    };
+    const rank = {
+      eq: agrupa(r => r.jef + '|' + r.eq, r => ({ n: r.eq || 'Sin equipo', j: r.jef, e: r.eq, s: '' })),
+      sup: agrupa(r => r.jef + '|' + r.sup, r => ({ n: r.sup || 'Sin supervisor', j: r.jef, e: r.eq, s: r.sup })),
+      ven: agrupa(r => r.ven, r => ({ n: r.ven || 'Sin vendedor', j: r.jef, e: r.eq, s: r.sup }))
+    };
+    const mks = [...new Set(base.map(r => r.am))].sort().slice(-12);
+    const serie = mks.map(mk => { const o = nuevo({ mk }); base.forEach(r => { if (r.am === mk) suma(o, r); }); return cierra(o); });
+    const gest = base.filter(r => r.est === 'CORTADO').map(r => ({ ...r, renta: renta(r), dias: hoy - r.fa })).sort((a, b) => a.dias - b.dias || b.renta - a.renta);
+    const tramos = [['0 a 30 días', 30], ['31 a 60 días', 60], ['61 a 90 días', 90], ['91 a 180 días', 180], ['Más de 180 días', Infinity]].map(([t, hasta], i, a) => {
+      const g = gest.filter(r => r.dias <= hasta && (i === 0 || r.dias > a[i - 1][1])); return { t, n: g.length, renta: g.reduce((x, r) => x + r.renta, 0) };
+    });
+    return { desde, hoy, T, otros, rank, serie, gest, tramos, minimo: COB_MIN, sinPrecio: gest.filter(r => !r.renta).length,
+      sinFecha: deCampo.filter(r => r.est === 'CORTADO' && !r.am).length };
+  }
+
   // ---------- Comparativo diario ----------
   function panelComparativo(F, canal) {
     const y = F.mes.slice(0, 4), ms = []; for (let m = 1; m <= 12; m++) ms.push(y + '-' + String(m).padStart(2, '0'));
@@ -891,7 +929,7 @@ const CALC = (() => {
   }
 
   return { load, sd, toSerial, addMonth, dim, dowOf, isHab, habCount, mesLabel, mesLargo, semanas, semanaDe, mesInfo, corte,
-    opciones, panelMov, panelMetas, panelSemanal, panelComisiones, panelCortados, panelComparativo, heatEquipos, mesesInst, gross, pctTramo, campo, matchF, get D() { return D; }, get R() { return R; }, get FV() { return FV; },
+    opciones, panelMov, panelMetas, panelSemanal, panelComisiones, panelCortados, panelCobranza, panelComparativo, heatEquipos, mesesInst, gross, pctTramo, campo, matchF, get D() { return D; }, get R() { return R; }, get FV() { return FV; },
     get meses() { return meses; }, get ultimoMes() { return ultimoMes; }, cuotaCat };
 })();
 
@@ -916,11 +954,12 @@ if (typeof module !== 'undefined') module.exports = CALC;
     { id: 'ventas', t: 'Ventas', n: '1' }, { id: 'inst', t: 'Instalaciones', n: '2' }, { id: 'metas', t: 'Metas', n: '3' },
     { id: 'semv', t: 'Semanal ventas', n: '4' }, { id: 'semi', t: 'Semanal instalaciones', n: '5' },
     { id: 'com', t: 'Comisiones', n: '6' }, { id: 'cort', t: 'Cortados', n: '7' }, { id: 'comp', t: 'Comparativo', n: '8' }, { id: 'eqsup', t: 'Equipos y supervisores', n: '9' },
+    { id: 'cob', t: 'Cobranza', n: '10' },
     { id: 'carga', t: 'Cargar data', n: '⬆' }
   ];
   const S = {
     tab: (location.hash || '#resumen').slice(1), F: { mes: '', jef: '', eq: '', sup: '', ven: '' },
-    o: { inactivos: false, semV: '', semI: '', comMes: '', cortMes: '', cortPlan: '', cortPromo: '', canal: '', compMode: 'v' },
+    o: { inactivos: false, semV: '', semI: '', comMes: '', cortMes: '', cortPlan: '', cortPromo: '', canal: '', compMode: 'v', cobCart: 'todo', cobRank: 'eq' },
     source: 'embebida', ds: null, sort: {}, search: {}, more: {}
   };
   if (!TABS.some(t => t.id === S.tab)) S.tab = 'resumen';
@@ -1100,7 +1139,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
     later = []; chN = 0; Object.keys(TBL).forEach(k => delete TBL[k]);
     $('#filters').innerHTML = filterBar();
     $('#filters').style.display = S.tab === 'carga' ? 'none' : '';
-    const P = { resumen: pResumen, ventas: () => pMov('v'), inst: () => pMov('i'), metas: pMetas, semv: () => pSem('v'), semi: () => pSem('i'), com: pCom, cort: pCort, comp: pComp, eqsup: pEqSup, carga: pCarga }[S.tab];
+    const P = { resumen: pResumen, ventas: () => pMov('v'), inst: () => pMov('i'), metas: pMetas, semv: () => pSem('v'), semi: () => pSem('i'), com: pCom, cort: pCort, comp: pComp, eqsup: pEqSup, cob: pCob, carga: pCarga }[S.tab];
     let html; try { html = P(); } catch (err) { console.error(err); html = `<div class="card empty">No se pudo calcular este panel: ${esc(err.message)}</div>`; }
     $('#main').innerHTML = html;
     later.forEach(([id, fn]) => { const el = document.getElementById(id); if (el) el.innerHTML = fn(Math.max(280, el.clientWidth)); });
@@ -1393,6 +1432,55 @@ if (typeof module !== 'undefined') module.exports = CALC;
     return h;
   }
 
+  // ====================== COBRANZA ======================
+  function pCob() {
+    const F = S.F, o = S.o, CART = [['todo', 'Toda la cartera', 0], ['6', 'Últimos 6 meses', 6], ['3', 'Últimos 3 meses', 3], ['1', 'Solo el mes', 1]];
+    const P = CALC.panelCobranza(F, CART.find(c => c[0] === o.cobCart)[2]), T = P.T;
+    const chips = (k, items) => `<div class="chips">${items.map(([id, t]) => `<button class="chip ${o[k] === id ? 'on' : ''}" data-set="${k}=${id}">${t}</button>`).join('')}</div>`;
+    const alcance = P.desde === F.mes ? `instalados en ${CALC.mesLargo(F.mes)}` : P.desde ? `instalados de ${CALC.mesLargo(P.desde)} a ${CALC.mesLargo(F.mes)}` : `instalados hasta ${CALC.mesLargo(F.mes)}`;
+    let h = `<div class="ptitle"><h1>Cobranza</h1><span class="sub">${filtroTxt()} · clientes ${esc(alcance)} · estado del servicio al ${fmtDate(P.hoy)}</span></div>`;
+    h += `<div class="insight"><h4>Cómo leer este panel</h4>El tablero todavía no recibe pagos, deuda ni vencimientos. Por eso el avance se estima con el <b>estado del servicio</b>: activos ÷ (activos + cortados). Un cliente activo puede tener un recibo pendiente, y un corte puede tener otro motivo.</div>`;
+    h += `<div class="tools">${chips('cobCart', CART)}</div>`;
+    if (!T.cart && !T.ret && !T.otr) return h + `<div class="card empty">No hay clientes instalados para este filtro.</div>`;
+    const avCol = v => v >= .85 ? OK : v >= .7 ? WARN : BAD;
+    const avBadge = v => v == null ? '—' : `<span class="badge ${v >= .85 ? 'b-ok' : v >= .7 ? 'b-warn' : 'b-bad'}">${pct(v, 1)}</span>`;
+    const otrosTxt = Object.entries(P.otros).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${esc(k)}: ${nf(n)}`).join(' · ');
+    h += `<div class="grid g-k">
+      ${kpi('Avance de cobranza (estimado)', pct(T.av, 1), `${nf(T.act)} activos de ${nf(T.cart)} clientes`, { acc: 1, bar: T.av || 0 })}
+      ${kpi('Clientes por gestionar', nf(T.cort), 'con servicio cortado')}
+      ${kpi('Renta mensual de los cortados', sol(T.renta), `suma del precio de sus planes, no es deuda${P.sinPrecio ? ` · ${nf(P.sinPrecio)} sin precio` : ''}`)}
+      ${kpi('Retirados', nf(T.ret), 'fuera del cálculo de avance')}
+      ${T.otr ? kpi('Otros estados', nf(T.otr), otrosTxt) : ''}
+    </div>`;
+    h += `<div class="grid g2" style="margin-top:14px">
+      ${card('Estado de la cartera por mes de instalación', 'Hasta 12 meses. Cada barra reúne a los clientes instalados ese mes, con su estado actual', legend([[OK, 'Activos'], [BAD, 'Cortados']]) + chart(w => CH.bars({ w, h: 250, stacked: 1, labels: P.serie.map(s => CALC.mesLabel(s.mk)), series: [{ name: 'Activos', color: OK, values: P.serie.map(s => s.act) }, { name: 'Cortados', color: BAD, values: P.serie.map(s => s.cort) }] })) +
+      `<div class="cap" style="margin-top:6px">Avance por mes: ${P.serie.map(s => `${CALC.mesLabel(s.mk)} <b>${pct(s.av)}</b>`).join(' · ')}</div>`)}
+      ${card('Clientes por gestionar según antigüedad', 'Días desde la instalación, no días de atraso', chart(w => CH.hbars({ w, lw: 120, rh: 34, items: P.tramos.map(t => ({ label: t.t, value: t.n, color: BAD, tip: `<b>${t.t}</b><br>${nf(t.n)} clientes<br>Renta mensual: ${sol(t.renta)}` })) })))}
+    </div>`;
+    const RK = { eq: 'Equipo', sup: 'Supervisor', ven: 'Vendedor' }, k = o.cobRank, rows = P.rank[k];
+    const cols = [
+      { k: 'pos', t: '#', cls: 'r', v: r => r.pos || 9999, f: r => r.pos || '—', noCsv: 1 },
+      { k: 'n', t: RK[k], cls: 'sticky', v: r => r.n, f: r => k === 'ven' && r.n !== 'Sin vendedor' ? `<b style="cursor:pointer" data-ven="${esc(r.n)}" title="Ver solo este vendedor">${esc(r.n)}</b>` : `<b>${esc(r.n)}</b>` },
+      { k: 'j', t: 'Jefatura', v: r => r.j },
+      ...(k === 'ven' ? [{ k: 'e', t: 'Equipo', v: r => r.e }, { k: 's', t: 'Supervisor', v: r => r.s }] : []),
+      { k: 'av', t: 'Avance %', cls: 'r', v: r => r.av * 100, f: r => `<span class="pbar"><i style="width:${r.av * 100}%;background:${avCol(r.av)}"></i></span>${avBadge(r.av)}` },
+      { k: 'cart', t: 'Activos + cortados', cls: 'r', v: r => r.cart }, { k: 'act', t: 'Activos', cls: 'r', v: r => r.act },
+      { k: 'cort', t: 'Por gestionar', cls: 'r', v: r => r.cort, f: r => `<b>${nf(r.cort)}</b>` },
+      { k: 'renta', t: 'Renta mensual (S/)', cls: 'r', v: r => r.renta, f: r => nf(r.renta) }, { k: 'ret', t: 'Retirados', cls: 'r', v: r => r.ret }
+    ];
+    h += `<div style="margin-top:14px">${card('Ranking de cobranza', `De mayor a menor avance. Verde desde 85 %, ámbar desde 70 %, rojo por debajo. Con menos de ${P.minimo} clientes no se asigna puesto y se listan al final.`,
+      `<div class="tools">${chips('cobRank', [['eq', 'Por equipo'], ['sup', 'Por supervisor'], ['ven', 'Por vendedor']])}</div>` + table('cobranza_ranking_' + k, cols, rows, { maxH: '460px', page: 1, searchText: r => [r.n, r.j, r.e, r.s].join(' '),
+        total: { n: 'TOTAL', av: pct(T.av, 1), cart: nf(T.cart), act: nf(T.act), cort: nf(T.cort), renta: nf(T.renta), ret: nf(T.ret) } }))}</div>`;
+    const det = [
+      { k: 'ab', t: 'Abonado', v: r => r.ab, f: r => `<b>${esc(r.ab || '—')}</b>` }, { k: 'dias', t: 'Días desde instalación', cls: 'r', v: r => r.dias },
+      { k: 'fa', t: 'Fecha instalación', v: r => r.fa, f: r => fmtDate(r.fa), noCsv: 1 },
+      { k: 'renta', t: 'Renta mensual (S/)', cls: 'r', v: r => r.renta, f: r => r.renta ? nf(r.renta, 1) : 'sin precio' },
+      { k: 'ven', t: 'Vendedor', v: r => r.ven }, { k: 'sup', t: 'Supervisor', v: r => r.sup }, { k: 'eq', t: 'Equipo', v: r => r.eq }, { k: 'jef', t: 'Jefatura', v: r => r.jef }
+    ];
+    h += `<div style="margin-top:14px">${card(`Clientes por gestionar · ${nf(P.gest.length)}`, `Primero los instalados más recientemente. Ubique al cliente en el sistema con el N° de abonado.${P.sinFecha ? ` Hay ${nf(P.sinFecha)} cortados sin fecha de instalación que no se incluyen aquí; están en el panel Cortados.` : ''}`, table('cobranza_clientes', det, P.gest, { page: 1, searchText: r => [r.ab, r.ven, r.sup, r.eq].join(' ') }))}</div>`;
+    return h;
+  }
+
   // ====================== COMPARATIVO ======================
   function pComp() {
     const F = S.F, P = CALC.panelComparativo(F, S.o.canal), k = P.k;
@@ -1535,7 +1623,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
     <div class="card" style="margin-top:14px"><h3>¿Cómo se actualiza para todo el equipo?</h3>
       <ol class="howto">
         <li>Actualiza el Excel como siempre (pega la data nueva en la hoja <b>data</b>, revisa <b>Fuerza Venta</b> y las metas en <b>Panel Metas</b>).</li>
-        <li>Arrástralo aquí: la web lee las hojas <b>data</b>, <b>Fuerza Venta</b>, <b>Panel Metas</b> y <b>Control Comisiones</b> y recalcula los 9 paneles. Se guarda en este navegador.</li>
+        <li>Arrástralo aquí: la web lee las hojas <b>data</b>, <b>Fuerza Venta</b>, <b>Panel Metas</b> y <b>Control Comisiones</b> y recalcula los 10 paneles. Se guarda en este navegador.</li>
         <li>Para que <b>todos</b> lo vean (con el ID y la contraseña del tablero): pulsa <b>Descargar data.json</b> y súbelo al mismo repositorio de la web (igual que AlcanZAAZ en GitHub Pages), reemplazando el anterior.</li>
         <li>Quien tenga la web abierta la verá actualizarse sola en máximo 2 minutos (la web revisa si hay un data.json nuevo).</li>
       </ol>

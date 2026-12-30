@@ -13,8 +13,26 @@ Tablero gerencial web de la fuerza de venta de campo (ventas y producción).
 7. Comparativo diario
 8. Resumen gerencial
 9. Equipos y supervisores (avance, ritmo, proyección y producción diaria por equipo)
+10. Cobranza (avance estimado, clientes por gestionar y ranking por equipo, supervisor y vendedor)
 
 Se filtra por mes, jefatura, equipo, supervisor y vendedor.
+
+### Panel de Cobranza
+
+El tablero no lee pagos, deuda ni vencimientos del Excel, así que el panel se basa en el **estado del servicio**
+(`Estado Servicio` de la hoja data):
+
+- **Avance estimado** = activos ÷ (activos + cortados). Los retirados y otros estados se muestran aparte.
+  Un cliente activo puede tener un recibo pendiente, y un corte puede tener otro motivo.
+- **Clientes por gestionar** = clientes cortados con fecha de instalación, con su N° de abonado.
+- **Renta mensual** = precio del plan de los cortados (promoción o, si falta, precio de lista). No es la deuda.
+- **Cartera**: toda la instalada hasta el mes de análisis, los últimos 6 o 3 meses, o solo el mes. El estado
+  es siempre el actual, no el que tenía el cliente en ese mes.
+- **Ranking**: se asigna puesto desde 10 clientes (activos + cortados). Colores referenciales: verde desde 85 %,
+  ámbar desde 70 % y rojo por debajo.
+
+Para medir la cobranza real, el tablero necesita leer por cliente: fecha de vencimiento, monto facturado,
+fecha de pago y monto pagado. La fecha de corte permitiría además medir los días de atraso.
 
 ## Data actual
 
