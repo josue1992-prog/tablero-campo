@@ -13,8 +13,21 @@ Sin `?editar` no aparece la pestaña **Cargar data** y siempre se muestra la dat
 navegador. Ambas vistas usan el mismo ID y contraseña.
 
 `?editar` no es un permiso: quien agregue ese texto al link verá la pestaña, pero lo que cargue solo cambia su propio
-navegador. La data de todos cambia únicamente al subir `data.json`, y eso requiere una cuenta de GitHub con permiso de
-escritura en este repositorio.
+navegador. La data de todos cambia únicamente al publicar `data.json`, y eso requiere una clave o una cuenta de GitHub con
+permiso de escritura en este repositorio.
+
+### Botón «Publicar para todos»
+
+En **Cargar data**, sube la data cifrada a `data.json` (Tablero Campo) o `planos/data.json` (Planos y Ventas) en la rama
+principal. El código está en `publicar.js`, compartido por los dos tableros.
+
+- La primera vez pide una clave de GitHub (*fine-grained token*) limitada a este repositorio, con permiso **Contents: Read
+  and write**. La misma clave sirve para los dos tableros.
+- La clave se guarda sin cifrar en el `localStorage` de ese navegador y solo se envía a `api.github.com`. No usar en equipos
+  compartidos ni escribirla en el repositorio. La leería cualquier otra página publicada en `josue1992-prog.github.io`.
+- Vence a los 90 días si no se cambia al crearla. Al vencer, el tablero pide una nueva.
+- **Borrar la clave de este navegador** no la anula: para eso hay que borrarla en GitHub.
+- Antes de subir se comprueba que la data esté cifrada con la clave del tablero. El Excel nunca se sube.
 
 ## Paneles
 
@@ -75,8 +88,8 @@ Reporte campo de diciembre 2026, con ventas e instalaciones al 14/12/2026 (25.42
   Excel: el equipo actual del vendedor en **Fuerza Venta** (si está repetido, la fila «Activo»); si no figura, la asignación
   manual o el supervisor estándar de la hoja **Homologación**. Un supervisor que ya no está en Fuerza Venta queda en
   «SIN EQUIPO ACTUAL». Las ventas anteriores al primer registro con `Jefatura` no entran en los paneles.
-- Para publicar la data a todo el equipo: botón **Descargar data.json** y subir ese archivo a este
-  repositorio. La web revisa cada 2 minutos si hay un `data.json` nuevo.
+- Para publicar la data a todo el equipo: botón **Publicar para todos** o, como alternativa, **Descargar data.json** y subir ese
+  archivo a este repositorio. La web revisa cada 2 minutos si hay un `data.json` nuevo.
 
 ## Mi día (vista del comercial)
 
@@ -157,8 +170,8 @@ Filtros globales: período (desde/hasta), región, provincia, distrito, supervis
 1. Entra al link con `?editar`, con el ID y la contraseña, y abre la pestaña **Cargar data**.
 2. Arrastra el Excel **DASHBOARD_ZONAS_DATA** (.xlsx). Se procesa en el navegador y no se envía a ningún
    servidor. Queda guardado, cifrado, solo en ese navegador.
-3. Pulsa **Descargar data.json cifrado** y sube ese archivo a la carpeta **`planos/`** de este repositorio, con
-   el nombre `data.json`. No lo subas a la carpeta principal: ese `data.json` es el del Tablero Campo.
+3. Pulsa **Publicar para todos**. Como alternativa, pulsa **Descargar data.json cifrado** y sube ese
+   archivo a la carpeta **`planos/`** de este repositorio, con el nombre `data.json`. No lo subas a la carpeta principal: ese `data.json` es el del Tablero Campo.
 
 El tablero muestra la data más reciente entre la incluida en `planos/index.html`, el `planos/data.json`
 publicado y, en la vista de edición, el Excel cargado en ese navegador. La web abierta revisa cada 2 minutos si hay un `data.json` nuevo.

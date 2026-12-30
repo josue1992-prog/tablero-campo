@@ -245,6 +245,7 @@ table.t tbody tr.click{cursor:pointer}
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/leaflet-heat.js"></script>
 <script src="cargar_excel.js"></script>
+<script src="../publicar.js"></script>
 <script>
 /* ===== Gráficos SVG livianos (sin librerías) ===== */
 const CH = (() => {
@@ -1423,7 +1424,7 @@ const CH = (() => {
         <input type="file" id="file" accept=".xlsx,.xlsm" hidden>
         <ul class="steps" id="steps">${c.pasos.map(([k, t]) => `<li class="${k}">${esc(t)}</li>`).join('')}</ul>
         ${c.avisos.map(t => `<div class="note" style="margin:10px 0 0">${esc(t)}</div>`).join('')}
-        ${c.ok ? `<div class="insight" style="margin:12px 0 0"><h4>Data actualizada en este navegador</h4>Todas las pestañas ya muestran el nuevo archivo. Para publicarla a todo el equipo, descarga el <b>data.json</b> y súbelo a la carpeta <b>planos</b> del repositorio.<div style="margin-top:8px"><button class="btn ama" data-tab="resumen">Ver resumen →</button></div></div>` : ''}
+        ${c.ok ? `<div class="insight" style="margin:12px 0 0"><h4>Data actualizada en este navegador</h4>Todas las pestañas ya muestran el nuevo archivo. Los demás la verán cuando pulses <b>Publicar para todos</b>, más abajo.<div style="margin-top:8px"><button class="btn ama" data-tab="resumen">Ver resumen →</button></div></div>` : ''}
       </div>
       <div class="card"><h3>Data en uso</h3><div class="cap">${src}</div>
         <table class="t" style="margin-top:6px"><tbody>
@@ -1440,6 +1441,7 @@ const CH = (() => {
         <div id="cMapaMsg" class="cap" role="status" style="margin-top:6px"></div>
       </div>
     </div>
+    ${window.PUBLICAR ? PUBLICAR.html() : ''}
     <div class="card" style="margin-top:14px"><h3>Link para compartir (solo visualización)</h3>
       <div class="cap">Quien lo abra ve y filtra la data publicada, sin la pestaña «Cargar data». Entra con el mismo ID y contraseña. No compartas el link de esta página, que termina en <b>?editar</b>.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><a href="${esc(linkVer())}" target="_blank" rel="noopener" style="overflow-wrap:anywhere">${esc(linkVer())}</a><button class="btn" id="copiaVer" type="button">Copiar link</button></div>
@@ -1448,14 +1450,21 @@ const CH = (() => {
       <ol class="howto">
         <li>Actualiza el Excel como siempre (la hoja de planos <b>DASHBOARD_ZONAS_DATA_…</b> y la hoja <b>data</b>) y guárdalo.</li>
         <li>Arrástralo aquí y revisa los paneles. Hasta este punto solo tú ves la data nueva, en este navegador.</li>
-        <li>Pulsa <b>Descargar data.json cifrado</b>. Si el navegador le pone otro nombre, como «data (1).json», cámbialo a <b>data.json</b>.</li>
-        <li>Súbelo a la <a href="https://github.com/josue1992-prog/tablero-campo/tree/HEAD/planos" target="_blank" rel="noopener">carpeta <b>planos</b> del repositorio</a> (Add file → Upload files), reemplazando el anterior. No lo subas a la carpeta principal: ese data.json es el del Tablero Campo.</li>
+        <li>Pulsa <b>Publicar para todos</b>.</li>
+        <li>Si el botón fallara, pulsa <b>Descargar data.json cifrado</b>, revisa que se llame exactamente <b>data.json</b> y súbelo a la <a href="https://github.com/josue1992-prog/tablero-campo/tree/HEAD/planos" target="_blank" rel="noopener">carpeta <b>planos</b> del repositorio</a> (Add file → Upload files), reemplazando el anterior. No lo subas a la carpeta principal: ese data.json es el del Tablero Campo.</li>
         <li>Quien tenga este tablero abierto verá la data nueva unos minutos después de publicarla.</li>
       </ol>
-      <div class="cap">El data.json se descarga <b>cifrado</b> con el mismo ID y contraseña de este tablero. No incluye nombres, DNI, teléfonos ni direcciones de clientes, y las coordenadas van redondeadas a ~100 m. Los polígonos de los planos no cambian con el Excel.</div>
+      <div class="cap">El data.json se publica y se descarga <b>cifrado</b> con el mismo ID y contraseña de este tablero. No incluye nombres, DNI, teléfonos ni direcciones de clientes, y las coordenadas van redondeadas a ~100 m. Los polígonos de los planos no cambian con el Excel.</div>
     </div>`;
   }
   function bindCarga() {
+    if (window.PUBLICAR) PUBLICAR.activar({
+      ruta: 'planos/data.json', kdf: JSON.parse(document.getElementById('seed').textContent).kdf || {},
+      pendiente: () => S.src === 'local' && !S.carga.ocupado ? D.ds.generado : '',
+      resumen: () => 'data con corte al ' + D.corteTxt,
+      preparar: () => SEC.cifrar(D.ds),
+      alVer: g => { if (S.src === 'local' && D.ds.generado === g && !S.carga.ocupado) { S.src = 'publicada'; if (S.tab === 'carga') render(); } }
+    });
     $('#copiaVer').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText(linkVer()); b.textContent = 'Copiado ✓'; } catch (x) { b.textContent = 'Copia el link de la izquierda'; } };
     const drop = $('#drop'), file = $('#file');
     drop.onclick = () => file.click();
@@ -1474,7 +1483,7 @@ const CH = (() => {
       try {
         const mid = window.PLANOS_EXCEL.idMyMaps($('#cMapa').value); if (!mid) return msg('Pega primero el enlace nuevo.');
         const ds = Object.assign({}, D.ds, { mymaps: mid, generado: ahora() }), g = await guardarLocal(ds);
-        setData(ds, 'local'); msg('Enlace cambiado en este navegador. Descarga el data.json para publicarlo.' + (g ? '' : ' ' + NO_GUARDADO));
+        setData(ds, 'local'); msg('Enlace cambiado en este navegador. Pulsa «Publicar para todos» para que lo vean los demás.' + (g ? '' : ' ' + NO_GUARDADO));
       } catch (e) { msg(e.message); }
     };
   }
