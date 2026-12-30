@@ -482,33 +482,17 @@ async function buildDataset(buf, fileName, onStep = () => {}) {
   const C = {
     fv: find('Fecha_Venta'), fa: find('Fecha_Activacion'), est: find('Estado Servicio'),
     ven: find('Nombre_Vendedor'), jef: find('Jefatura_Data'), eq: find('Equipo Comercial'), sup: find('Supervisor'),
+    jefD: find('Jefatura'), supD: find('Supervisores'),
     can: find('Canal'), red: find('Plano.DESCRIPCIÓN', 'Plano.DESCRIPCION'), bk: find('Considerar_Venta'),
     pl: find('Plan_Precio Lista'), pp: find('Plan_Precio_Promocion'), ab: find('Abonado')
   };
-  const miss = Object.entries(C).filter(([k, v]) => v < 0 && !['ab', 'red', 'bk'].includes(k)).map(([k]) => k);
+  // Excel reducido: sin Jefatura_Data, Equipo Comercial o Supervisor, el equipo se obtiene de «Fuerza Venta» (ver asignar)
+  const reducido = C.jef < 0 || C.eq < 0 || C.sup < 0;
+  const NOM = { fv: 'Fecha_Venta', fa: 'Fecha_Activacion', est: 'Estado Servicio', ven: 'Nombre_Vendedor', can: 'Canal',
+    pl: 'Plan_Precio Lista', pp: 'Plan_Precio_Promocion', jefD: 'Jefatura', supD: 'Supervisores' };
+  const miss = Object.keys(NOM).filter(k => C[k] < 0 && (reducido || !['jefD', 'supD'].includes(k))).map(k => NOM[k]);
   if (miss.length) throw new Error('Faltan columnas en «data»: ' + miss.join(', '));
-  const rows = await wb.sheet('data', { cols: new Set(Object.values(C).filter(v => v >= 0)) });
-  onStep('Procesando ' + (rows.length - 1).toLocaleString('es-PE') + ' registros…');
-
-  const dic = { ven: [], jef: [], eq: [], sup: [], can: [], est: [] };
-  const idx = {}; Object.keys(dic).forEach(k => idx[k] = new Map());
-  const id = (k, s) => { let m = idx[k], v = m.get(s); if (v === undefined) { v = dic[k].length; dic[k].push(s); m.set(s, v); } return v; };
   const ser = v => (typeof v === 'number' && v > 40000 && v < 80000) ? Math.floor(v) : 0;
-  const num = v => { const n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : 0; };
-  const rec = [];
-  for (let r = 1; r < rows.length; r++) {
-    const x = rows[r]; if (!x) continue;
-    const fv = ser(x[C.fv]), fa = ser(x[C.fa]);
-    if (!fv && !fa) continue;
-    let jef = up(x[C.jef]); if (!jef || jef === '-' || /^\d+$/.test(jef)) jef = '';
-    const est = up(x[C.est]);
-    rec.push([fv, fa, id('ven', norm(x[C.ven])), id('jef', jef), id('eq', jef ? up(x[C.eq]) : ''),
-      id('sup', jef ? norm(x[C.sup]) : ''), id('can', up(x[C.can])), id('est', est),
-      C.red >= 0 && up(x[C.red]) === 'PANGEA' ? 1 : 0, C.bk >= 0 ? (num(x[C.bk]) === 0 && x[C.bk] !== undefined ? 0 : 1) : 1,
-      num(x[C.pl]), x[C.pp] === undefined || x[C.pp] === '' ? -1 : num(x[C.pp]),
-      est === 'CORTADO' && C.ab >= 0 ? norm(x[C.ab]) : '']);
-  }
-
   // ---- Fuerza Venta ----
   onStep('Leyendo «Fuerza Venta»…');
   const fvRows = await wb.sheet('Fuerza Venta') || [];
@@ -526,6 +510,72 @@ async function buildDataset(buf, fileName, onStep = () => {}) {
   const mesFV = meses[meses.length - 1];
   if (mesFV) fvList = fvList.filter(f => f.mes === mesFV);
   fvList = fvList.filter(f => !f.can || f.can === 'CAMPO');
+
+  // ---- Equipo de cada venta cuando «data» no lo trae ----
+  // Igual que los paneles del Excel: 1) el equipo actual del vendedor en «Fuerza Venta»; 2) la asignación manual de la hoja
+  // «Homologación»; 3) si el vendedor ya no figura, el equipo actual de su supervisor. Solo canal CAMPO en 2 y 3.
+  let asignar = null;
+  if (reducido) {
+    if (!fvList.length) throw new Error('A «data» le faltan Jefatura_Data, Equipo Comercial y Supervisor, y «Fuerza Venta» no tiene vendedores para reemplazarlas');
+    const porVen = new Map(), porEq = new Map(), porSup = new Map(), estandar = new Map(), manual = new Map();
+    const act = f => /^activo$/i.test(f.est);
+    [...fvList.filter(act), ...fvList.filter(f => !act(f))].forEach(f => {
+      const t = { j: f.j, e: f.e, s: f.s };
+      [[porVen, up(f.v)], [porEq, f.e], [porSup, up(f.s)]].forEach(([m, k]) => { if (k && !m.has(k)) m.set(k, t); });
+    });
+    const hom = await wb.sheet('Homologación') || [];
+    const hr = hom.findIndex(x => x && up(x[0]) === 'VARIANTE');
+    if (hr >= 0) {
+      const cv = hom[hr].findIndex(t => up(t) === 'VENDEDOR'), ce = hom[hr].findIndex(t => up(t) === 'EQUIPO');
+      for (let r = hr + 1; r < hom.length; r++) {
+        const x = hom[r]; if (!x) continue;
+        if (up(x[0]) && up(x[1])) estandar.set(up(x[0]), up(x[1]));
+        if (cv >= 0 && ce >= 0 && up(x[cv]) && porEq.has(up(x[ce]))) manual.set(up(x[cv]), porEq.get(up(x[ce])));
+      }
+    }
+    asignar = (ven, can, jef, sup) => {
+      const t = porVen.get(up(ven)); if (t) return t;
+      if (can !== 'CAMPO') return null;
+      if (manual.has(up(ven))) return manual.get(up(ven));
+      const s = up(sup), k = porSup.get(estandar.get(s) || s); if (k) return k;
+      return jef ? { j: jef, e: 'SIN EQUIPO ACTUAL', s: norm(sup) } : null;
+    };
+  }
+
+
+  onStep('Leyendo los registros de la hoja «data»…');
+  const rows = await wb.sheet('data', { cols: new Set(Object.values(C).filter(v => v >= 0)) });
+  onStep('Procesando ' + (rows.length - 1).toLocaleString('es-PE') + ' registros…');
+
+  const dic = { ven: [], jef: [], eq: [], sup: [], can: [], est: [] };
+  const idx = {}; Object.keys(dic).forEach(k => idx[k] = new Map());
+  const id = (k, s) => { let m = idx[k], v = m.get(s); if (v === undefined) { v = dic[k].length; dic[k].push(s); m.set(s, v); } return v; };
+  const num = v => { const n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : 0; };
+  const limpia = v => { const j = up(v); return !j || j === '-' || /^\d+$/.test(j) ? '' : j; };
+  // Excel reducido: las ventas anteriores al primer mes con jefatura quedan sin equipo, porque solo se podrían ubicar las de
+  // vendedores que siguen en «Fuerza Venta» y esos meses saldrían incompletos.
+  let desde = 0;
+  if (reducido) {
+    for (let r = 1; r < rows.length; r++) { const x = rows[r], f = x && limpia(x[C.jefD]) ? ser(x[C.fv]) : 0; if (f && (!desde || f < desde)) desde = f; }
+    if (!desde) throw new Error('La columna «Jefatura» de «data» está vacía: no se puede ubicar el equipo de cada venta');
+  }
+  const rec = [];
+  for (let r = 1; r < rows.length; r++) {
+    const x = rows[r]; if (!x) continue;
+    const fv = ser(x[C.fv]), fa = ser(x[C.fa]);
+    if (!fv && !fa) continue;
+    let jef, eq, sup;
+    if (reducido) {
+      const t = (fv || fa) >= desde ? asignar(x[C.ven], up(x[C.can]), limpia(x[C.jefD]), x[C.supD]) : null;
+      jef = t ? t.j : ''; eq = t ? t.e : ''; sup = t ? t.s : '';
+    } else { jef = limpia(x[C.jef]); eq = jef ? up(x[C.eq]) : ''; sup = jef ? norm(x[C.sup]) : ''; }
+    const est = up(x[C.est]);
+    rec.push([fv, fa, id('ven', norm(x[C.ven])), id('jef', jef), id('eq', eq),
+      id('sup', sup), id('can', up(x[C.can])), id('est', est),
+      C.red >= 0 && up(x[C.red]) === 'PANGEA' ? 1 : 0, C.bk >= 0 ? (num(x[C.bk]) === 0 && x[C.bk] !== undefined ? 0 : 1) : 1,
+      num(x[C.pl]), x[C.pp] === undefined || x[C.pp] === '' ? -1 : num(x[C.pp]),
+      est === 'CORTADO' && C.ab >= 0 ? norm(x[C.ab]) : '']);
+  }
 
   // ---- Panel Metas (metas por equipo) ----
   onStep('Leyendo metas y matriz de comisiones…');
@@ -665,7 +715,11 @@ const CALC = (() => {
     const map = new Map();
     const conMov = new Set(recs.map(r => r.ven));
     // con filtro de canal, un vendedor de otro canal entra solo si tiene movimiento en el elegido (y conserva su categoría)
-    FV.filter(f => matchF({ jef: f.j, eq: f.e, sup: f.s, ven: f.v }, { ...F, can: '' }) && (!F.can || canFV(f) === F.can || conMov.has(f.v))).forEach(f => map.set(f.v, { v: f.v, j: f.j, e: f.e, s: f.s, est: f.est, cat: f.cat, ing: f.ing, enFV: true }));
+    FV.filter(f => matchF({ jef: f.j, eq: f.e, sup: f.s, ven: f.v }, { ...F, can: '' }) && (!F.can || canFV(f) === F.can || conMov.has(f.v))).forEach(f => {
+      const o = map.get(f.v), act = x => /^activo$/i.test(x.est);
+      if (o && (act(o) || !act(f))) return; // vendedor repetido (reingreso o cambio de equipo): vale la fila «Activo», como en el Excel
+      map.set(f.v, { v: f.v, j: f.j, e: f.e, s: f.s, est: f.est, cat: f.cat, ing: f.ing, enFV: true });
+    });
     recs.forEach(r => { if (!map.has(r.ven) && r.ven) map.set(r.ven, { v: r.ven, j: r.jef, e: r.eq, s: r.sup, est: '—', cat: '—', ing: 0, enFV: false }); });
     return [...map.values()].filter(v => incluirInactivos || /^activo$/i.test(v.est) || conMov.has(v.v));
   }

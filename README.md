@@ -68,6 +68,13 @@ Reporte campo de diciembre 2026, con ventas e instalaciones al 14/12/2026 (25.42
 - En la pestaña **Cargar data** (solo en el link con `?editar`) se arrastra el Excel «Reporte campo» (.xlsx). Se leen las hojas
   **data**, **Fuerza Venta**, **Panel Metas** y **Control Comisiones**, y todo se procesa en el
   navegador (el archivo no se envía a ningún servidor).
+- El Excel puede venir **reducido**. De la hoja **data** se necesitan estas columnas: `Fecha_Venta`, `Fecha_Activacion`,
+  `Estado Servicio`, `Nombre_Vendedor`, `Canal`, `Plan_Precio Lista`, `Plan_Precio_Promocion`, `Jefatura` y `Supervisores`.
+  Conviene conservar `Considerar_Venta`, `Plano.DESCRIPCIÓN` (red Pangea) y `Abonado` (cortados).
+  Si faltan `Jefatura_Data`, `Equipo Comercial` o `Supervisor`, el equipo de cada venta se obtiene como en los paneles del
+  Excel: el equipo actual del vendedor en **Fuerza Venta** (si está repetido, la fila «Activo»); si no figura, la asignación
+  manual o el supervisor estándar de la hoja **Homologación**. Un supervisor que ya no está en Fuerza Venta queda en
+  «SIN EQUIPO ACTUAL». Las ventas anteriores al primer registro con `Jefatura` no entran en los paneles.
 - Para publicar la data a todo el equipo: botón **Descargar data.json** y subir ese archivo a este
   repositorio. La web revisa cada 2 minutos si hay un `data.json` nuevo.
 
