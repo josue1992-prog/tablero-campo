@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1B1846">
 <title>Tablero Campo · Zaaz</title>
-<meta name="claude:search" content="Tablero gerencial web de la fuerza de venta de campo con diez paneles: ventas, instalaciones, metas, control semanal, comisiones, clientes cortados, comparativo diario, equipos y supervisores y cobranza, más un resumen gerencial. Se filtra por mes, jefatura, equipo, supervisor y vendedor, y se actualiza arrastrando el Excel del reporte de campo. Diseño morado y amarillo con KPIs, gráficos de barras, líneas, donas y mapas de calor.">
+<meta name="claude:search" content="Tablero gerencial web de la fuerza de venta de campo con diez paneles: ventas, instalaciones, metas, control semanal, comisiones, clientes cortados, comparativo diario, equipos y supervisores y cobranza, más un resumen gerencial. Se filtra por mes, tipo de canal, jefatura, equipo, supervisor y vendedor, y se actualiza arrastrando el Excel del reporte de campo. Diseño morado y amarillo con KPIs, gráficos de barras, líneas, donas y mapas de calor.">
 <style>:root{color-scheme:light}:root{
   --mor-900:#1B1846;--mor-800:#26205E;--mor-700:#352B85;--mor-600:#5B3FD1;--mor-500:#7A62E0;--mor-200:#D9D2F7;--mor-100:#EEEAFC;--mor-50:#F6F4FE;
   --ama-500:#FFC926;--ama-600:#E0A100;--ama-100:#FFF4CC;
@@ -627,17 +627,21 @@ const CALC = (() => {
   }
 
   // ---------- filtros ----------
-  const matchF = (o, F) => (!F.jef || o.jef === F.jef) && (!F.eq || o.eq === F.eq) && (!F.sup || o.sup === F.sup) && (!F.ven || o.ven === F.ven);
+  const matchF = (o, F) => (!F.jef || o.jef === F.jef) && (!F.eq || o.eq === F.eq) && (!F.sup || o.sup === F.sup) && (!F.ven || o.ven === F.ven) && (!F.can || o.can === F.can);
   const campo = F => R.filter(r => r.jef && matchF(r, F));
 
+  const canFV = f => f.can || 'CAMPO'; // Fuerza Venta solo conserva vendedores de CAMPO o sin canal
+
   function opciones(F) {
-    const src = R.filter(r => r.jef).map(r => ({ jef: r.jef, eq: r.eq, sup: r.sup, ven: r.ven })).concat(FV.map(f => ({ jef: f.j, eq: f.e, sup: f.s, ven: f.v })));
+    const todo = R.filter(r => r.jef).map(r => ({ jef: r.jef, eq: r.eq, sup: r.sup, ven: r.ven, can: r.can })).concat(FV.map(f => ({ jef: f.j, eq: f.e, sup: f.s, ven: f.v, can: canFV(f) })));
     const uniq = (arr, k) => [...new Set(arr.map(o => o[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+    const cans = [...new Set(R.filter(r => r.jef).map(r => r.can))].sort((a, b) => a.localeCompare(b, 'es')); // solo canales con ventas de campo
+    const src = todo.filter(o => !F.can || o.can === F.can);
     const jefs = uniq(src, 'jef');
     const s1 = src.filter(o => !F.jef || o.jef === F.jef);
     const s2 = s1.filter(o => !F.eq || o.eq === F.eq);
     const s3 = s2.filter(o => !F.sup || o.sup === F.sup);
-    return { jefs, eqs: uniq(s1, 'eq'), sups: uniq(s2, 'sup'), vens: uniq(s3, 'ven') };
+    return { cans, jefs, eqs: uniq(s1, 'eq'), sups: uniq(s2, 'sup'), vens: uniq(s3, 'ven') };
   }
 
   function corte(mk, campoK) { // último día con movimiento (ventas 'vd' o instalaciones 'ad') en el mes
@@ -658,8 +662,9 @@ const CALC = (() => {
   // ---------- Universo de vendedores ----------
   function vendedores(F, recs, incluirInactivos) {
     const map = new Map();
-    FV.filter(f => matchF({ jef: f.j, eq: f.e, sup: f.s, ven: f.v }, F)).forEach(f => map.set(f.v, { v: f.v, j: f.j, e: f.e, s: f.s, est: f.est, cat: f.cat, ing: f.ing, enFV: true }));
     const conMov = new Set(recs.map(r => r.ven));
+    // con filtro de canal, un vendedor de otro canal entra solo si tiene movimiento en el elegido (y conserva su categoría)
+    FV.filter(f => matchF({ jef: f.j, eq: f.e, sup: f.s, ven: f.v }, { ...F, can: '' }) && (!F.can || canFV(f) === F.can || conMov.has(f.v))).forEach(f => map.set(f.v, { v: f.v, j: f.j, e: f.e, s: f.s, est: f.est, cat: f.cat, ing: f.ing, enFV: true }));
     recs.forEach(r => { if (!map.has(r.ven) && r.ven) map.set(r.ven, { v: r.ven, j: r.jef, e: r.eq, s: r.sup, est: '—', cat: '—', ing: 0, enFV: false }); });
     return [...map.values()].filter(v => incluirInactivos || /^activo$/i.test(v.est) || conMov.has(v.v));
   }
@@ -812,18 +817,20 @@ const CALC = (() => {
   function panelComisiones(F, mes) {
     const m7 = []; for (let k = 6; k >= 0; k--) m7.push(addMonth(mes, -k));
     const base = campo({ ...F, ven: '' }).filter(r => r.bk && m7.includes(r.am));
+    // el % del tramo depende de todas las instalaciones del vendedor, aunque se filtre un canal
+    const totV = new Map(); if (F.can) campo({ ...F, ven: '', can: '' }).forEach(r => { if (r.bk && m7.includes(r.am)) { const k = r.ven + '|' + r.am; totV.set(k, (totV.get(k) || 0) + 1); } });
     const recMes = base.filter(r => r.am === mes);
     let vens = vendedores({ ...F, ven: '' }, recMes, false);
     if (F.ven) vens = vens.filter(v => v.v === F.ven);
     const rows = vens.map(v => {
       const g = grupoCom(v.cat);
       const mine = base.filter(r => r.ven === v.v);
-      const porMes = m7.map(mk => { const rs = mine.filter(r => r.am === mk); const gr = rs.reduce((a, r) => a + gross(r.pp), 0); const p = pctTramo(g, rs.length); return { n: rs.length, gross: gr, com: gr * p }; });
+      const porMes = m7.map(mk => { const rs = mine.filter(r => r.am === mk); const gr = rs.reduce((a, r) => a + gross(r.pp), 0); const nT = F.can ? totV.get(v.v + '|' + mk) || 0 : rs.length; return { n: rs.length, nT, gross: gr, com: gr * pctTramo(g, nT) }; });
       const cur = porMes[6], rs = mine.filter(r => r.am === mes);
       const st = { ACTIVO: 0, CORTADO: 0, RETIRADO: 0, OTROS: 0 };
       rs.forEach(r => { if (st[r.est] !== undefined) st[r.est]++; else st.OTROS++; });
-      const pct = pctTramo(g, cur.n), sig = sigTramo(g, cur.n);
-      return { ...v, g, n: cur.n, gross: cur.gross, arpu: cur.n ? cur.gross / cur.n : 0, pct, com: cur.com, st, porMes, sig,
+      const pct = pctTramo(g, cur.nT), sig = sigTramo(g, cur.nT);
+      return { ...v, g, n: cur.n, nT: cur.nT, gross: cur.gross, arpu: cur.n ? cur.gross / cur.n : 0, pct, com: cur.com, st, porMes, sig,
         acum: porMes.reduce((a, x) => a + x.com, 0), difCom: cur.com - porMes[5].com, difN: cur.n - porMes[5].n,
         obs: !cur.n ? 'Sin ventas en el mes' : !pct ? 'Aún no llega al tramo pagado' : '' };
     }).sort((a, b) => b.com - a.com);
@@ -842,7 +849,7 @@ const CALC = (() => {
   // ---------- Cortados ----------
   function panelCortados(F, opt = {}) {
     const all = R.filter(r => r.est === 'CORTADO');
-    const pass = r => (opt.mes ? r.am === opt.mes : true) && (opt.plan ? String(r.pl) === opt.plan : true) && (opt.promo ? String(r.pp) === opt.promo : true);
+    const pass = r => (!F.can || r.can === F.can) && (opt.mes ? r.am === opt.mes : true) && (opt.plan ? String(r.pl) === opt.plan : true) && (opt.promo ? String(r.pp) === opt.promo : true);
     const sel = all.filter(r => r.jef && matchF(r, F) && pass(r));
     const otros = all.filter(r => !r.jef && pass(r)).length;
     const porJefAll = {}; all.filter(r => r.jef && pass(r)).forEach(r => porJefAll[r.jef] = (porJefAll[r.jef] || 0) + 1);
@@ -901,9 +908,9 @@ const CALC = (() => {
   }
 
   // ---------- Comparativo diario ----------
-  function panelComparativo(F, canal) {
+  function panelComparativo(F) {
     const y = F.mes.slice(0, 4), ms = []; for (let m = 1; m <= 12; m++) ms.push(y + '-' + String(m).padStart(2, '0'));
-    const recs = campo(F).filter(r => !canal || r.can === canal);
+    const recs = campo(F);
     const build = (mkF, dF) => ms.map(mk => {
       if (mk > ultimoMes) return null;
       const n = dim(mk), arr = new Array(n + 1).fill(0);
@@ -921,12 +928,12 @@ const CALC = (() => {
     const k = { hab, cut, dPrev, prev,
       vAct: cnt('vm', 'vd', F.mes, cut), vPrev: cnt('vm', 'vd', prev, dPrev),
       iAct: cnt('am', 'ad', F.mes, cut), iPrev: cnt('am', 'ad', prev, dPrev) };
-    const canales = [...new Set(R.filter(r => r.jef).map(r => r.can))].sort();
-    return { ms, V, I, k, canales };
+    return { ms, V, I, k };
   }
 
   // ---------- Mi día (vista del vendedor): reúne los mismos cálculos de Ventas, Instalaciones, Metas y Comisiones ----------
   function panelMiDia(F) {
+    F = { ...F, can: '' }; // vista personal: siempre todas las ventas del vendedor
     const V = panelMov(F, 'v', { inactivos: true }), I = panelMov(F, 'i', { inactivos: true }), C = panelComisiones(F, F.mes);
     const mine = campo(F), ult = mine[mine.length - 1] || {};
     const v = V.rows[0] || I.rows[0] || { v: F.ven, j: ult.jef || '', e: ult.eq || '', s: ult.sup || '', cat: '—', est: '—' };
@@ -978,8 +985,8 @@ if (typeof module !== 'undefined') module.exports = CALC;
     { id: 'carga', t: 'Cargar data', n: '⬆' }
   ];
   const S = {
-    tab: (location.hash || '#resumen').slice(1), F: { mes: '', jef: '', eq: '', sup: '', ven: '' },
-    o: { inactivos: false, semV: '', semI: '', comMes: '', cortMes: '', cortPlan: '', cortPromo: '', canal: '', compMode: 'v', cobCart: 'todo', cobRank: 'eq' },
+    tab: (location.hash || '#resumen').slice(1), F: { mes: '', can: '', jef: '', eq: '', sup: '', ven: '' },
+    o: { inactivos: false, semV: '', semI: '', comMes: '', cortMes: '', cortPlan: '', cortPromo: '', compMode: 'v', cobCart: 'todo', cobRank: 'eq' },
     source: 'embebida', ds: null, sort: {}, search: {}, more: {}
   };
   if (!TABS.some(t => t.id === S.tab)) S.tab = 'resumen';
@@ -1045,6 +1052,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
   function setData(ds, source) {
     S.ds = ds; S.source = source; CALC.load(ds);
     if (!S.F.mes || !CALC.meses.includes(S.F.mes)) S.F.mes = CALC.ultimoMes;
+    if (S.F.can && !CALC.opciones(S.F).cans.includes(S.F.can)) S.F.can = '';
     S.o.comMes = ''; S.o.semV = ''; S.o.semI = '';
     renderHeader(); render();
   }
@@ -1089,13 +1097,13 @@ if (typeof module !== 'undefined') module.exports = CALC;
   // ---------- filtros ----------
   function filterBar() {
     if (S.tab === 'carga') return '';
-    const op = CALC.opciones(S.F), F = S.F;
+    const F = S.F, op = CALC.opciones(S.tab === 'midia' ? { ...F, can: '' } : F);
     const sel = (k, lb, list, all) => `<div class="fld ${F[k] ? 'hl' : ''}"><label>${lb}</label><select data-f="${k}"><option value="">${all}</option>${list.map(x => `<option ${x === F[k] ? 'selected' : ''} value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>`;
     const meses = CALC.meses.slice(-12).reverse();
     let h = `<div class="fld"><label>Mes de análisis</label><select data-f="mes">${meses.map(m => `<option value="${m}" ${m === F.mes ? 'selected' : ''}>${CALC.mesLargo(m)}</option>`).join('')}</select></div>`;
     if (S.tab === 'com' || S.tab === 'cort') h = '';
     if (S.tab === 'midia') return `<div class="mdv">${sel('ven', 'Vendedor', op.vens, 'Elige tu nombre')}</div>` + h + `<details class="masf" ${F.jef || F.eq || F.sup ? 'open' : ''}><summary>Buscar por equipo</summary><div>${sel('jef', 'Jefatura', op.jefs, 'Todas las jefaturas') + sel('eq', 'Equipo', op.eqs, 'Todos los equipos') + sel('sup', 'Supervisor', op.sups, 'Todos')}<button class="btn" id="clr">Limpiar filtros</button></div></details>`;
-    h += sel('jef', 'Jefatura', op.jefs, 'Todas las jefaturas') + sel('eq', 'Equipo', op.eqs, 'Todos los equipos') + sel('sup', 'Supervisor', op.sups, 'Todos');
+    h += sel('can', 'Tipo de canal', op.cans, 'Todos los canales') + sel('jef', 'Jefatura', op.jefs, 'Todas las jefaturas') + sel('eq', 'Equipo', op.eqs, 'Todos los equipos') + sel('sup', 'Supervisor', op.sups, 'Todos');
     if (!['metas', 'semv', 'semi'].includes(S.tab)) h += sel('ven', 'Vendedor', op.vens, 'Todos');
     h += `<button class="btn" id="clr">Limpiar filtros</button>`;
     return h;
@@ -1104,14 +1112,14 @@ if (typeof module !== 'undefined') module.exports = CALC;
     const f = e.target.dataset.f;
     if (f) {
       S.F[f] = e.target.value;
-      const order = ['jef', 'eq', 'sup', 'ven'], i = order.indexOf(f);
-      if (i >= 0) { const op = CALC.opciones(S.F); const lists = { eq: op.eqs, sup: op.sups, ven: op.vens }; order.slice(i + 1).forEach(k => { if (S.F[k] && !lists[k].includes(S.F[k])) S.F[k] = ''; }); }
+      const order = ['can', 'jef', 'eq', 'sup', 'ven'], i = order.indexOf(f);
+      if (i >= 0) { const op = CALC.opciones(S.F); const lists = { jef: op.jefs, eq: op.eqs, sup: op.sups, ven: op.vens }; order.slice(i + 1).forEach(k => { if (S.F[k] && !lists[k].includes(S.F[k])) S.F[k] = ''; }); }
       if (f === 'mes') { S.o.semV = ''; S.o.semI = ''; }
       render(); return;
     }
     const o = e.target.dataset.o; if (o) { S.o[o] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; render(); }
   });
-  document.addEventListener('click', e => { if (e.target.id === 'clr') { S.F = { mes: S.F.mes, jef: '', eq: '', sup: '', ven: '' }; render(); } });
+  document.addEventListener('click', e => { if (e.target.id === 'clr') { S.F = { mes: S.F.mes, can: '', jef: '', eq: '', sup: '', ven: '' }; render(); } });
   document.addEventListener('input', e => { const t = e.target.dataset.search; if (t) { S.search[t] = e.target.value; drawTable(t); } });
 
   // ---------- tablas ----------
@@ -1153,16 +1161,22 @@ if (typeof module !== 'undefined') module.exports = CALC;
   let chN = 0;
   const chart = fn => { const id = 'ch' + (chN++); later.push([id, fn]); return `<div id="${id}" style="width:100%;overflow:hidden"></div>`; };
   const legend = items => `<div class="legend">${items.map(([c, t, ln]) => `<span><i class="${ln ? 'ln' : ''}" style="background:${c}"></i>${esc(t)}</span>`).join('')}</div>`;
-  const filtroTxt = () => { const F = S.F; const p = [F.jef, F.eq, F.sup, F.ven].filter(Boolean); return p.length ? p.map(esc).join(' › ') : 'Toda la fuerza de venta de campo'; };
+  const filtroTxt = () => { const F = S.F; const p = [F.can && S.tab !== 'midia' && 'Canal ' + F.can, F.jef, F.eq, F.sup, F.ven].filter(Boolean); return p.length ? p.map(esc).join(' › ') : 'Toda la fuerza de venta de campo'; };
 
   // ---------- render principal ----------
+  const notaCanal = () => {
+    const c = S.F.can; if (!c || ['midia', 'carga', 'comp', 'cort', 'cob'].includes(S.tab)) return '';
+    const t = S.tab === 'com' ? 'El % de comisión y las instalaciones que faltan para subir se calculan con todas las ventas del vendedor; el gross y la comisión son solo de este canal.'
+      : 'Ventas e instalaciones son solo de este canal. Las metas de equipo y las cuotas de vendedor vienen completas del Excel (no por canal), así que el avance, los faltantes y las alertas pueden verse más bajos.';
+    return `<div class="insight" style="margin-bottom:14px"><h4>Canal ${esc(c)}</h4>${t}</div>`;
+  };
   function render() {
     later = []; chN = 0; Object.keys(TBL).forEach(k => delete TBL[k]);
     $('#filters').innerHTML = filterBar();
     $('#filters').style.display = S.tab === 'carga' ? 'none' : '';
     const P = { resumen: pResumen, midia: pMiDia, ventas: () => pMov('v'), inst: () => pMov('i'), metas: pMetas, semv: () => pSem('v'), semi: () => pSem('i'), com: pCom, cort: pCort, comp: pComp, eqsup: pEqSup, cob: pCob, carga: pCarga }[S.tab];
     let html; try { html = P(); } catch (err) { console.error(err); html = `<div class="card empty">No se pudo calcular este panel: ${esc(err.message)}</div>`; }
-    $('#main').innerHTML = html;
+    $('#main').innerHTML = notaCanal() + html;
     later.forEach(([id, fn]) => { const el = document.getElementById(id); if (el) el.innerHTML = fn(Math.max(280, el.clientWidth)); });
     Object.keys(TBL).forEach(drawTable);
     if (S.tab === 'carga') bindCarga();
@@ -1547,11 +1561,10 @@ if (typeof module !== 'undefined') module.exports = CALC;
 
   // ====================== COMPARATIVO ======================
   function pComp() {
-    const F = S.F, P = CALC.panelComparativo(F, S.o.canal), k = P.k;
+    const F = S.F, P = CALC.panelComparativo(F), k = P.k;
     const cur = P.ms.indexOf(F.mes), prv = P.ms.indexOf(k.prev);
     const dv = k.vPrev ? (k.vAct - k.vPrev) / k.vPrev : 0, di = k.iPrev ? (k.iAct - k.iPrev) / k.iPrev : 0;
     let h = `<div class="ptitle"><h1>Comparativo diario y mes a mes · ${F.mes.slice(0, 4)}</h1><span class="sub">${filtroTxt()} · corte: día ${k.cut} · comparación a ${k.hab} días hábiles (L-S)</span></div>`;
-    h += `<div class="tools"><div class="fld ${S.o.canal ? 'hl' : ''}"><label>Canal</label><select data-o="canal"><option value="">(Todos)</option>${P.canales.map(c => `<option ${c === S.o.canal ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>`;
     h += `<div class="grid g-k">
       ${kpi(`Ventas ${CALC.mesLabel(F.mes)} (a ${k.hab} días háb.)`, nf(k.vAct), `Mes anterior: ${nf(k.vPrev)} (hasta el día ${k.dPrev})`, { acc: 1 })}
       ${kpi('Variación ventas vs ' + CALC.mesLabel(k.prev), `<span class="${cls(dv)}">${k.vPrev ? sign(Math.round(dv * 100)) + '%' : '—'}</span>`, `Diferencia: ${sign(k.vAct - k.vPrev)} ventas`)}
