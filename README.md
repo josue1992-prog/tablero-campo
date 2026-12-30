@@ -34,6 +34,18 @@ Reporte campo de diciembre 2026, con ventas e instalaciones al 14/12/2026 (25.42
 - Para publicar la data a todo el equipo: botón **Descargar data.json** y subir ese archivo a este
   repositorio. La web revisa cada 2 minutos si hay un `data.json` nuevo.
 
+## Mi día (vista del comercial)
+
+Pestaña personal para el vendedor, pensada para celular; se abre directo con `index.html#midia`. Al elegir un vendedor muestra:
+
+- **Ventas e instalaciones del mes**: las mismas cifras de los paneles Ventas e Instalaciones.
+- **Comisión estimada** e **instalaciones que faltan para subir de porcentaje**: el cálculo del panel Comisiones para
+  el mes elegido. Ese panel abre por defecto en el mes anterior: para comparar, elige allí el mismo mes.
+- **Meta**: el Excel solo trae meta de instalaciones por equipo, así que se muestra como meta del equipo, con el aporte
+  del vendedor. A nivel individual se muestra la cuota de ventas Fiberlux según su categoría.
+- **Ventas pendientes de instalar**: registros con estado de servicio `POR INSTALAR`, de cualquier mes (el mismo criterio
+  de Planos y Ventas), con los días transcurridos hasta la última fecha con ventas en la data. No incluye datos del cliente.
+
 ## Ver localmente
 
 Abrir `index.html` en el navegador, o servir la carpeta:
