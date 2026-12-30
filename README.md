@@ -15,7 +15,12 @@ Tablero gerencial web de la fuerza de venta de campo (ventas y producción).
 9. Equipos y supervisores (avance, ritmo, proyección y producción diaria por equipo)
 10. Cobranza (avance estimado, clientes por gestionar y ranking por equipo, supervisor y vendedor)
 
-Se filtra por mes, jefatura, equipo, supervisor y vendedor.
+Se filtra por mes, tipo de canal, jefatura, equipo, supervisor y vendedor.
+
+**Tipo de canal** sale de la columna `Canal` de la hoja data. La lista muestra solo los canales con ventas que tienen
+jefatura, porque el tablero mide la fuerza de venta de campo; los demás canales se ven en Planos y Ventas. Las metas y
+cuotas no están separadas por canal en el Excel, así que se comparan completas. En Comisiones, el % del tramo se calcula
+con todas las ventas del vendedor. «Mi día» no usa este filtro.
 
 ### Panel de Cobranza
 
@@ -121,7 +126,7 @@ inteligencia comercial para el día a día del supervisor.
    Mantener, Saturado), potencial a una meta de penetración y plan de trabajo para copiar a WhatsApp.
 8. **Cargar data**: actualiza el tablero arrastrando el Excel y descarga la data cifrada para publicarla.
 
-Filtros globales: período (desde/hasta), región, provincia, distrito, supervisor, canal, red, fecha base
+Filtros globales: período (desde/hasta), región, provincia, distrito, supervisor, tipo de canal, red, fecha base
 (venta o instalación), plano/zona y «solo ventas a considerar».
 
 ## Actualizar la data

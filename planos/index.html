@@ -636,7 +636,7 @@ const CH = (() => {
       <div class="fld${F.prov ? ' hl' : ''}"><label>Provincia</label><select id="fProv">${optList(provs, F.prov, 'Todas')}</select></div>
       <div class="fld${F.dist ? ' hl' : ''}"><label>Distrito</label><select id="fDist">${optList(dists, F.dist, 'Todos')}</select></div>
       <div class="fld${F.sup ? ' hl' : ''}"><label>Supervisor</label><select id="fSup">${optList(sups, F.sup, 'Todos')}</select></div>
-      <div class="fld${F.can ? ' hl' : ''}" style="min-width:120px"><label>Canal</label><select id="fCan">${optList(dic.can, F.can, 'Todos')}</select></div>
+      <div class="fld${F.can ? ' hl' : ''}" style="min-width:120px"><label>Tipo de canal</label><select id="fCan">${optList(dic.can, F.can, 'Todos')}</select></div>
       <div class="fld${F.red ? ' hl' : ''}" style="min-width:110px"><label>Red</label><select id="fRed">${optList(['FIBERLUX', 'PANGEA'], F.red, 'Todas')}</select></div>
       <div class="fld" style="min-width:130px"><label>Fecha base</label><select id="fBasis"><option value="mv"${F.basis === 'mv' ? ' selected' : ''}>Mes de venta</option><option value="mi"${F.basis === 'mi' ? ' selected' : ''}>Mes de instalación</option></select></div>
       <div class="fld${F.q ? ' hl' : ''}"><label>Plano o zona</label><input id="fQ" type="search" list="dlQ" placeholder="Ej. AQP.CCOLORADO" value="${esc(F.q)}"><datalist id="dlQ"></datalist></div>
@@ -751,6 +751,8 @@ const CH = (() => {
     return arr.slice().sort((a, b) => { const x = val(a, key), y = val(b, key); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return typeof x === 'string' ? dir * x.localeCompare(y, 'es') : dir * (x - y); });
   }
   const th = (cols, key, dir, attr) => cols.map(c => `<th class="${c[2] ? 'r' : ''}${c[3] ? ' ' + c[3] : ''}" ${attr}="${c[0]}">${esc(c[1])}${c[0] === key ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  // Penetración y Oportunidades se calculan por plano, con todos los canales
+  const notaCanal = () => S.F.can ? `<div class="cap" style="margin:-4px 0 12px">El tipo de canal elegido no cambia esta pestaña: se calcula por plano, con todos los canales.</div>` : '';
   function filtrosTxt() {
     const F = S.F, t = [];
     if (F.reg) t.push('región ' + F.reg); if (F.prov) t.push('provincia ' + F.prov); if (F.dist) t.push('distrito ' + F.dist);
@@ -1078,7 +1080,7 @@ const CH = (() => {
     const modeTxt = { each: 'cada mes del período', total: 'total del período', any: 'al menos un mes' }[o.mode];
     const inst = sum(F, wsum), pp = prevPer(), instP = pp ? sum(F, p => wsumR(p, pp[0], pp[1])) : null;
     const gers = [...new Set(D.P.map(p => p.ger))].sort(), tipos = [...new Set(D.P.map(p => p.tipo))].sort();
-    let h = `<div class="ptitle"><h1>Penetración de planos</h1><span class="sub">Instalaciones por plano (hoja de planos) · período ${perLab()}${filtrosTxt()}</span></div>`;
+    let h = `<div class="ptitle"><h1>Penetración de planos</h1><span class="sub">Instalaciones por plano (hoja de planos) · período ${perLab()}${filtrosTxt()}</span></div>${notaCanal()}`;
     h += `<div class="fbar">
       <div class="grp"><span class="lbl">Instalaciones del plano</span>${chips([['all', 'Todos', base.length], ['low', 'Menor a ' + o.thr, lo], ['high', 'Mayor a ' + o.thr, hi]], o.act, 'data-pact')}</div>
       <div class="grp"><span class="lbl">Umbral</span><input type="number" min="0" id="pThr" value="${o.thr}"></div>
@@ -1367,7 +1369,7 @@ const CH = (() => {
     const base = D.P.filter(p => passP(p)), F = o.cat ? base.filter(p => p.cat === o.cat) : base;
     const cnt = Object.fromEntries(CAT_ORD.map(k => [k, base.filter(p => p.cat === k).length]));
     const pot = sum(F, p => p.pot);
-    let h = `<div class="ptitle"><h1>Oportunidades</h1><span class="sub">Priorización de planos para el trabajo de campo${filtrosTxt()} · el supervisor filtra los planos donde es responsable sugerido</span></div>`;
+    let h = `<div class="ptitle"><h1>Oportunidades</h1><span class="sub">Priorización de planos para el trabajo de campo${filtrosTxt()} · el supervisor filtra los planos donde es responsable sugerido</span></div>${notaCanal()}`;
     h += `<div class="fbar"><div class="grp" style="flex-basis:100%"><span class="lbl">Categoría</span>${chips([['', 'Todas', base.length]].concat(CAT_ORD.map(k => [k, CAT[k].l, cnt[k], CAT[k].c])), o.cat, 'data-ocat')}</div>
       <div class="grp"><span class="lbl">Meta de penetración para calcular el potencial: <b id="oMetaV">${o.meta}%</b></span><div class="range"><input type="range" id="oMeta" min="10" max="40" step="1" value="${o.meta}"></div></div></div>`;
     if (o.cat) h += `<div class="crit">${CAT[o.cat].l}: ${CAT[o.cat].d}</div>`;
