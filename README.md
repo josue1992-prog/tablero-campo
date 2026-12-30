@@ -2,6 +2,20 @@
 
 Tablero gerencial web de la fuerza de venta de campo (ventas y producción).
 
+## Links: ver y editar
+
+| Tablero | Para compartir (solo ver y filtrar) | Para actualizar la data |
+| --- | --- | --- |
+| Tablero Campo | `…/tablero-campo/` | `…/tablero-campo/?editar` |
+| Planos y Ventas | `…/tablero-campo/planos/` | `…/tablero-campo/planos/?editar` |
+
+Sin `?editar` no aparece la pestaña **Cargar data** y siempre se muestra la data publicada, no un Excel cargado en ese
+navegador. Ambas vistas usan el mismo ID y contraseña.
+
+`?editar` no es un permiso: quien agregue ese texto al link verá la pestaña, pero lo que cargue solo cambia su propio
+navegador. La data de todos cambia únicamente al subir `data.json`, y eso requiere una cuenta de GitHub con permiso de
+escritura en este repositorio.
+
 ## Paneles
 
 1. Ventas
@@ -50,8 +64,8 @@ Reporte campo de diciembre 2026, con ventas e instalaciones al 14/12/2026 (25.42
 - Al abrir la página, la data se toma en este orden:
   1. `data.json` publicado junto a la web, si existe;
   2. si no, la data de ejemplo incluida en `index.html`;
-  3. si en el navegador se cargó un Excel más reciente, ese tiene prioridad.
-- En la pestaña **Cargar data** se arrastra el Excel «Reporte campo» (.xlsx). Se leen las hojas
+  3. en la vista de edición, si en el navegador se cargó un Excel más reciente, ese tiene prioridad.
+- En la pestaña **Cargar data** (solo en el link con `?editar`) se arrastra el Excel «Reporte campo» (.xlsx). Se leen las hojas
   **data**, **Fuerza Venta**, **Panel Metas** y **Control Comisiones**, y todo se procesa en el
   navegador (el archivo no se envía a ningún servidor).
 - Para publicar la data a todo el equipo: botón **Descargar data.json** y subir ese archivo a este
@@ -124,7 +138,7 @@ inteligencia comercial para el día a día del supervisor.
 6. **Día a día**: ventas diarias, calendario, día × hora, proyección por supervisor y tiempos de instalación.
 7. **Oportunidades**: puntaje 0–100 por plano, categorías (Atacar ya, Reactivar, Acelerar, Cuidar calidad,
    Mantener, Saturado), potencial a una meta de penetración y plan de trabajo para copiar a WhatsApp.
-8. **Cargar data**: actualiza el tablero arrastrando el Excel y descarga la data cifrada para publicarla.
+8. **Cargar data** (solo en el link con `?editar`): actualiza el tablero arrastrando el Excel y descarga la data cifrada para publicarla.
 
 Filtros globales: período (desde/hasta), región, provincia, distrito, supervisor, tipo de canal, red, fecha base
 (venta o instalación), plano/zona y «solo ventas a considerar».
@@ -133,14 +147,14 @@ Filtros globales: período (desde/hasta), región, provincia, distrito, supervis
 
 ### Desde el navegador (recomendado)
 
-1. Entra al tablero con el ID y la contraseña y abre la pestaña **Cargar data**.
+1. Entra al link con `?editar`, con el ID y la contraseña, y abre la pestaña **Cargar data**.
 2. Arrastra el Excel **DASHBOARD_ZONAS_DATA** (.xlsx). Se procesa en el navegador y no se envía a ningún
    servidor. Queda guardado, cifrado, solo en ese navegador.
 3. Pulsa **Descargar data.json cifrado** y sube ese archivo a la carpeta **`planos/`** de este repositorio, con
    el nombre `data.json`. No lo subas a la carpeta principal: ese `data.json` es el del Tablero Campo.
 
 El tablero muestra la data más reciente entre la incluida en `planos/index.html`, el `planos/data.json`
-publicado y el Excel cargado en ese navegador. La web abierta revisa cada 2 minutos si hay un `data.json` nuevo.
+publicado y, en la vista de edición, el Excel cargado en ese navegador. La web abierta revisa cada 2 minutos si hay un `data.json` nuevo.
 El enlace a Google My Maps y los polígonos se conservan; el enlace se puede cambiar en la misma pestaña.
 
 ### Con los scripts
