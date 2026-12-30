@@ -101,18 +101,37 @@ inteligencia comercial para el día a día del supervisor.
 6. **Día a día**: ventas diarias, calendario, día × hora, proyección por supervisor y tiempos de instalación.
 7. **Oportunidades**: puntaje 0–100 por plano, categorías (Atacar ya, Reactivar, Acelerar, Cuidar calidad,
    Mantener, Saturado), potencial a una meta de penetración y plan de trabajo para copiar a WhatsApp.
+8. **Cargar data**: actualiza el tablero arrastrando el Excel y descarga la data cifrada para publicarla.
 
 Filtros globales: período (desde/hasta), región, provincia, distrito, supervisor, canal, red, fecha base
 (venta o instalación), plano/zona y «solo ventas a considerar».
 
 ## Actualizar la data
 
-Requiere Python 3 con pandas y openpyxl, y Node.js 18+:
+### Desde el navegador (recomendado)
+
+1. Entra al tablero con el ID y la contraseña y abre la pestaña **Cargar data**.
+2. Arrastra el Excel **DASHBOARD_ZONAS_DATA** (.xlsx). Se procesa en el navegador y no se envía a ningún
+   servidor. Queda guardado, cifrado, solo en ese navegador.
+3. Pulsa **Descargar data.json cifrado** y sube ese archivo a la carpeta **`planos/`** de este repositorio, con
+   el nombre `data.json`. No lo subas a la carpeta principal: ese `data.json` es el del Tablero Campo.
+
+El tablero muestra la data más reciente entre la incluida en `planos/index.html`, el `planos/data.json`
+publicado y el Excel cargado en ese navegador. La web abierta revisa cada 2 minutos si hay un `data.json` nuevo.
+El enlace a Google My Maps y los polígonos se conservan; el enlace se puede cambiar en la misma pestaña.
+
+### Con los scripts
+
+Requiere Python 3.8+ con pandas y openpyxl, y Node.js 18+:
 
 ```bash
 python3 herramientas/preparar_planos.py RUTA/DASHBOARD_ZONAS_DATA.xlsx --mymaps "ENLACE_DEL_MAPA_DE_PLANOS_EN_GOOGLE_MY_MAPS"
-node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE
+node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE --id-actual ID --clave-actual CLAVE
 ```
+
+El primer paso deja la data **sin cifrar** dentro de `planos/index.html`; el segundo la cifra. No subas el
+archivo al repositorio entre los dos pasos. `--id-actual` y `--clave-actual` hacen falta porque los polígonos (y
+`planos/data.json`, si existe) ya están cifrados.
 
 `--mymaps` es el enlace del mapa de planos en Google My Maps (el que tiene `mid=...`). Con él, cada
 plano del tablero (detalle de ventas, penetración, oportunidades y mapa) tiene un botón 📍 que abre
@@ -133,13 +152,23 @@ node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE -
 El script genera `planos/poligonos.js` y `cifrar.mjs` lo cifra con la misma clave que la data del tablero.
 Cada plano se une a la data por su código (campo `codigo` o el nombre antes de « - », por ejemplo `BAG301`
 o `LI.BARRANCO.010`). Los planos que no están en la hoja de planos se muestran en gris, con sus ventas del
-período.
+período. Tampoco subas `planos/poligonos.js` antes de cifrarlo.
 
-El primer paso deja la data **sin cifrar** dentro de `planos/index.html`; el segundo la cifra. No subas el
-archivo al repositorio entre los dos pasos. La data no incluye nombres, DNI, teléfonos ni direcciones de
-clientes; las coordenadas se redondean a ~100 m.
+### Reglas y pruebas
 
-Para cambiar el ID o la clave de este tablero (por ejemplo, para usar los mismos del Tablero Campo):
+La data no incluye nombres, DNI, teléfonos ni direcciones de clientes; las coordenadas se redondean a ~100 m.
+Las reglas están en dos archivos que deben cambiar juntos: `planos/cargar_excel.js` (navegador) y
+`herramientas/preparar_planos.py` (script). Para comprobar que dan el mismo resultado con Excel ficticios:
+
+```bash
+python3 herramientas/probar_planos.py
+```
+
+También acepta la ruta de un Excel propio. No guarda su data; si hay diferencias, muestra hasta 15 para ubicarlas.
+
+### Cambiar el ID o la contraseña de este tablero
+
+Por ejemplo, para usar los mismos del Tablero Campo. Si existe `planos/data.json`, también se vuelve a cifrar:
 
 ```bash
 node herramientas/cifrar.mjs --archivo planos/index.html --id NUEVO_ID --clave NUEVA_CLAVE --id-actual ID_ACTUAL --clave-actual CLAVE_ACTUAL
