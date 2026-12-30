@@ -1,0 +1,4 @@
+__pycache__/
+# Excel y mapas de origen: tienen datos de clientes y no deben subirse a este repositorio público
+*.xls[xm]
+*.km[lz]

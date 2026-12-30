@@ -21,14 +21,17 @@ Aplica las mismas reglas que las hojas de cálculo del Excel:
 Escribe la data (sin nombres, DNI, teléfonos ni direcciones de clientes; coordenadas redondeadas a
 ~100 m) dentro de planos/index.html, en <script id="seed">, SIN cifrar. Después hay que cifrarla:
 
-    node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE
+    node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE --id-actual ID --clave-actual CLAVE
+
+La pestaña «Cargar data» del tablero hace esta misma transformación en el navegador (planos/cargar_excel.js).
+Si cambias una regla aquí, cámbiala también allá y ejecuta herramientas/probar_planos.py.
 
 Requiere pandas y openpyxl (pip install pandas openpyxl).
 """
 import json
 import re
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 
 import pandas as pd
@@ -36,6 +39,8 @@ import pandas as pd
 RAIZ = Path(__file__).resolve().parent.parent
 HTML = RAIZ / 'planos' / 'index.html'
 BASE = date(2026, 1, 1)  # día 0 de los índices de fecha
+MES = {'ene': 1, 'jan': 1, 'feb': 2, 'mar': 3, 'abr': 4, 'apr': 4, 'may': 5, 'jun': 6, 'jul': 7, 'ago': 8, 'aug': 8,
+       'sep': 9, 'set': 9, 'oct': 10, 'nov': 11, 'dic': 12, 'dec': 12}
 
 
 def txt(v, vacio=''):
@@ -67,9 +72,24 @@ def dia(v):
         v = v.date()
     if isinstance(v, date):
         return (v - BASE).days
+    if not isinstance(v, str):  # número de serie de Excel en una celda sin formato de fecha
+        n = num(v)
+        return int(n) - (BASE - date(1899, 12, 30)).days if n is not None and 20000 <= n < 80000 else -1
+    s = v.strip().lower()
+    if m := re.match(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)', s, re.A):  # AAAA-MM-DD
+        a, me, d = map(int, m.groups())
+    elif m := re.match(r'(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})(?!\d)', s, re.A):  # DD/MM/AAAA
+        d, me, a = map(int, m.groups())
+        if me > 12:
+            d, me = me, d
+    elif m := re.match(r'(\d{1,2})[-/. ]+(?:de )?([a-z]{3})[a-z]*[-/. ]+(?:de )?(\d{4}|\d{2})(?!\d)', s, re.A):  # 5-mar-26
+        d, me, a = int(m[1]), MES.get(m[2], 0), int(m[3])
+    else:
+        return -1
+    a += 2000 if a < 100 else 0
     try:
-        return (pd.to_datetime(v, dayfirst=True).date() - BASE).days
-    except (ValueError, TypeError):
+        return (date(a, me, d) - BASE).days if a >= 1000 else -1
+    except ValueError:
         return -1
 
 
@@ -93,7 +113,8 @@ def coord(lat, lon):
     return round(la * 1000), round(lo * 1000)
 
 
-def main(ruta, mymaps=''):
+def transformar(ruta, mymaps=''):
+    """Lee el Excel y devuelve la data del tablero (sin escribir ningún archivo)."""
     hojas = pd.ExcelFile(ruta).sheet_names
     h_planos = next((h for h in hojas if h.upper().startswith('DASHBOARD_ZONAS')), None)
     if not h_planos or 'data' not in hojas:
@@ -174,7 +195,7 @@ def main(ruta, mymaps=''):
             cod, txt(r.get('GERENCIA'), '(sin dato)'), txt(r.get('REGION'), '(sin dato)').upper(),
             txt(r.get('PROVINCIA'), '(sin dato)').upper(), txt(r.get('DISTRITO'), '(sin dato)').upper(),
             txt(r.get('ZONA')), txt(r.get('TIPO PLANO'), '(sin dato)').upper(),
-            fe.strftime('%Y-%m-%d') if hasattr(fe, 'strftime') else txt(fe),
+            '' if pd.isna(fe) or isinstance(fe, time) else fe.strftime('%Y-%m-%d') if hasattr(fe, 'strftime') else txt(fe),
             int(casas), int(num(r.get('BORNES')) or 0), int(ocu), int(num(r.get('LIBRES')) or 0),
             None if pen is None else round(pen, 5), int(num(r.get('FLX')) or 0), int(num(r.get('NAP')) or 0),
             [int(num(r.get(m)) or 0) for m in meses], ce[0] if ce else 0, ce[1] if ce else 0,
@@ -194,7 +215,7 @@ def main(ruta, mymaps=''):
             sys.exit('No se reconoce el enlace de Google My Maps (debe tener mid=...).')
 
     corte = max(x for x in cols['fv'] + cols['fa'] if x >= 0)
-    ds = {
+    return {
         'version': 1,
         'generado': datetime.now().strftime('%Y-%m-%d %H:%M'),
         'base': BASE.isoformat(),
@@ -208,6 +229,10 @@ def main(ruta, mymaps=''):
         'dic': {k: v.lista for k, v in D.items()},
         'ventas': cols,
     }
+
+
+def main(ruta, mymaps=''):
+    ds = transformar(ruta, mymaps)
     js = json.dumps(ds, ensure_ascii=False, separators=(',', ':'))
     html = HTML.read_text(encoding='utf8')
     nuevo, n = re.subn(r'(<script id="seed" type="application/json">)[\s\S]*?(</script>)',
@@ -215,8 +240,8 @@ def main(ruta, mymaps=''):
     if not n:
         sys.exit('No se encontró <script id="seed"> en planos/index.html')
     HTML.write_text(nuevo, encoding='utf8')
-    print(f'Listo: {len(planos)} planos, {len(cols["fv"])} ventas, corte {ds["corte"]}, {len(js) / 1e6:.2f} MB sin cifrar.')
-    print('Ahora cifra la data: node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE')
+    print(f'Listo: {len(ds["planos"])} planos, {len(ds["ventas"]["fv"])} ventas, corte {ds["corte"]}, {len(js) / 1e6:.2f} MB sin cifrar.')
+    print('Ahora cifra la data: node herramientas/cifrar.mjs --archivo planos/index.html --id ID --clave CLAVE --id-actual ID --clave-actual CLAVE')
 
 
 if __name__ == '__main__':
