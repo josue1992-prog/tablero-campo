@@ -129,6 +129,12 @@ svg text{font-family:inherit}
 .rank .it .bb{grid-column:2/4;height:5px;background:var(--mor-100);border-radius:3px;overflow:hidden;margin-top:-4px}
 .rank .it .bb i{display:block;height:100%;background:var(--mor-600)}
 .tab.up.on{color:var(--mor-900)}@media (max-width:700px){.top{padding:10px 12px 0}.filters{padding:10px 12px;position:static}main{padding:14px 12px 50px}.fresh{margin-left:0;font-size:11px}.fld,.fld select{min-width:0;width:100%;max-width:none}.fld{flex:1 1 45%}.g3{grid-template-columns:1fr}}
+/* mi día */
+.g-md{grid-template-columns:repeat(4,1fr)}@media (max-width:980px){.g-md{grid-template-columns:1fr 1fr;gap:10px}.g-md .card{padding:14px}}
+.md-big{font-size:17px;line-height:1.35;margin:4px 0 10px}.md-big b{color:var(--mor-600)}
+.md-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px}
+.md-list{max-height:340px;overflow:auto}.md-list .md-row{padding:9px 0;border-bottom:1px solid var(--line)}
+@media (max-width:700px){.mdv{flex:1 1 100%}}.masf{align-self:center}.masf[open]{flex:1 1 100%}.masf summary{cursor:pointer;font-weight:600;color:var(--mor-600);padding:8px 0}.masf>div{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 /* ingreso */
 .login{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,var(--mor-900),var(--mor-700))}
 .login[hidden]{display:none}
@@ -919,6 +925,20 @@ const CALC = (() => {
     return { ms, V, I, k, canales };
   }
 
+  // ---------- Mi día (vista del vendedor): reúne los mismos cálculos de Ventas, Instalaciones, Metas y Comisiones ----------
+  function panelMiDia(F) {
+    const V = panelMov(F, 'v', { inactivos: true }), I = panelMov(F, 'i', { inactivos: true }), C = panelComisiones(F, F.mes);
+    const mine = campo(F), ult = mine[mine.length - 1] || {};
+    const v = V.rows[0] || I.rows[0] || { v: F.ven, j: ult.jef || '', e: ult.eq || '', s: ult.sup || '', cat: '—', est: '—' };
+    const M = panelMetas({ mes: F.mes, jef: '', eq: v.e, sup: '', ven: '' });
+    const eq = v.e ? M.teams.find(t => t.e === v.e && t.metaI) || null : null;
+    const aporte = mine.filter(r => r.eq === v.e && r.am === F.mes && r.ad <= I.info.corte).length;
+    // pendientes: estado POR INSTALAR de cualquier fecha (mismo criterio del tablero Planos y Ventas)
+    const u = mkParts(ultimoMes), hoy = toSerial(u.y, u.m, corte(ultimoMes, 'vd'));
+    const pend = mine.filter(r => r.est === 'POR INSTALAR' && r.vm).map(r => { const { y, m } = mkParts(r.vm), fv = toSerial(y, m, r.vd); return { fv, dias: Math.max(0, hoy - fv), pl: r.pl, pp: r.pp, pg: r.pg, bk: r.bk, vm: r.vm }; }).sort((a, b) => a.fv - b.fv);
+    return { v, V, I, C, com: C.rows[0] || null, M, eq, aporte, pend };
+  }
+
   // ---------- Heatmap equipo x día ----------
   function heatEquipos(F, mode) {
     const mkF = mode === 'i' ? 'am' : 'vm', dF = mode === 'i' ? 'ad' : 'vd';
@@ -930,7 +950,7 @@ const CALC = (() => {
 
   return { load, sd, toSerial, addMonth, dim, dowOf, isHab, habCount, mesLabel, mesLargo, semanas, semanaDe, mesInfo, corte,
     opciones, panelMov, panelMetas, panelSemanal, panelComisiones, panelCortados, panelCobranza, panelComparativo, heatEquipos, mesesInst, gross, pctTramo, campo, matchF, get D() { return D; }, get R() { return R; }, get FV() { return FV; },
-    get meses() { return meses; }, get ultimoMes() { return ultimoMes; }, cuotaCat };
+    get meses() { return meses; }, get ultimoMes() { return ultimoMes; }, cuotaCat, panelMiDia };
 })();
 
 if (typeof module !== 'undefined') module.exports = CALC;
@@ -950,7 +970,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
   const fmtDate = s => { if (!s) return '—'; const o = CALC.sd(s); return String(o.d).padStart(2, '0') + '/' + String(o.m).padStart(2, '0') + '/' + o.y; };
 
   const TABS = [
-    { id: 'resumen', t: 'Resumen gerencial', n: '★' },
+    { id: 'resumen', t: 'Resumen gerencial', n: '★' }, { id: 'midia', t: 'Mi día', n: '☀' },
     { id: 'ventas', t: 'Ventas', n: '1' }, { id: 'inst', t: 'Instalaciones', n: '2' }, { id: 'metas', t: 'Metas', n: '3' },
     { id: 'semv', t: 'Semanal ventas', n: '4' }, { id: 'semi', t: 'Semanal instalaciones', n: '5' },
     { id: 'com', t: 'Comisiones', n: '6' }, { id: 'cort', t: 'Cortados', n: '7' }, { id: 'comp', t: 'Comparativo', n: '8' }, { id: 'eqsup', t: 'Equipos y supervisores', n: '9' },
@@ -1074,6 +1094,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
     const meses = CALC.meses.slice(-12).reverse();
     let h = `<div class="fld"><label>Mes de análisis</label><select data-f="mes">${meses.map(m => `<option value="${m}" ${m === F.mes ? 'selected' : ''}>${CALC.mesLargo(m)}</option>`).join('')}</select></div>`;
     if (S.tab === 'com' || S.tab === 'cort') h = '';
+    if (S.tab === 'midia') return `<div class="mdv">${sel('ven', 'Vendedor', op.vens, 'Elige tu nombre')}</div>` + h + `<details class="masf" ${F.jef || F.eq || F.sup ? 'open' : ''}><summary>Buscar por equipo</summary><div>${sel('jef', 'Jefatura', op.jefs, 'Todas las jefaturas') + sel('eq', 'Equipo', op.eqs, 'Todos los equipos') + sel('sup', 'Supervisor', op.sups, 'Todos')}<button class="btn" id="clr">Limpiar filtros</button></div></details>`;
     h += sel('jef', 'Jefatura', op.jefs, 'Todas las jefaturas') + sel('eq', 'Equipo', op.eqs, 'Todos los equipos') + sel('sup', 'Supervisor', op.sups, 'Todos');
     if (!['metas', 'semv', 'semi'].includes(S.tab)) h += sel('ven', 'Vendedor', op.vens, 'Todos');
     h += `<button class="btn" id="clr">Limpiar filtros</button>`;
@@ -1139,7 +1160,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
     later = []; chN = 0; Object.keys(TBL).forEach(k => delete TBL[k]);
     $('#filters').innerHTML = filterBar();
     $('#filters').style.display = S.tab === 'carga' ? 'none' : '';
-    const P = { resumen: pResumen, ventas: () => pMov('v'), inst: () => pMov('i'), metas: pMetas, semv: () => pSem('v'), semi: () => pSem('i'), com: pCom, cort: pCort, comp: pComp, eqsup: pEqSup, cob: pCob, carga: pCarga }[S.tab];
+    const P = { resumen: pResumen, midia: pMiDia, ventas: () => pMov('v'), inst: () => pMov('i'), metas: pMetas, semv: () => pSem('v'), semi: () => pSem('i'), com: pCom, cort: pCort, comp: pComp, eqsup: pEqSup, cob: pCob, carga: pCarga }[S.tab];
     let html; try { html = P(); } catch (err) { console.error(err); html = `<div class="card empty">No se pudo calcular este panel: ${esc(err.message)}</div>`; }
     $('#main').innerHTML = html;
     later.forEach(([id, fn]) => { const el = document.getElementById(id); if (el) el.innerHTML = fn(Math.max(280, el.clientWidth)); });
@@ -1206,6 +1227,49 @@ if (typeof module !== 'undefined') module.exports = CALC;
   function heatTable(HE) {
     const days = []; for (let d = 1; d <= HE.info.corte; d++) days.push(d);
     return `<div class="tw"><table class="t"><thead><tr><th class="sticky">Equipo</th>${days.map(d => `<th class="c" style="${CALC.isHab(HE.info.mk, d) ? '' : 'background:#4A3F8F'}">${d}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>${HE.rows.map(r => `<tr><td class="sticky"><b>${esc(r.e)}</b></td>${days.map(d => `<td class="c" style="${CALC.isHab(HE.info.mk, d) ? '' : 'background:#F4F3F9'}">${heat(r.d[d])}</td>`).join('')}<td class="r"><b>${r.t}</b></td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  // ====================== MI DÍA (vendedor) ======================
+  function pMiDia() {
+    const F = S.F;
+    if (!F.ven) return `<div class="ptitle"><h1>Mi día</h1></div><div class="card empty">Elige tu nombre en <b>Vendedor</b> para ver tus ventas, tu comisión estimada y lo que te falta instalar.</div>`;
+    const P = CALC.panelMiDia(F), { v, V, I, com, eq, pend } = P, c = V.info.corte, plural = (n, a, b) => `${nf(n)} ${n === 1 ? a : b}`;
+    const r = V.rows[0], n = com ? com.n : 0, sig = com && com.sig, viejas = pend.filter(x => x.dias > 7).length;
+    const vs = k => `<span class="${cls(k.dif)}">${sign(k.dif)}</span> vs mismo día del mes anterior`;
+    let h = `<div class="ptitle"><h1>${esc(v.v)}</h1><span class="sub">${[v.e, v.s, v.cat !== '—' && 'categoría ' + v.cat].filter(Boolean).map(esc).join(' · ')} · ${esc(CALC.mesLargo(F.mes))}, data al día ${c}</span></div>`;
+    h += `<div class="grid g-md">
+      ${kpi('Mis ventas', nf(V.k.total), `${nf(V.daily[c])} el día ${c} · ${sign(V.k.dif)} vs mismo día del mes anterior`, { acc: 1 })}
+      ${kpi('Mis instalaciones', nf(I.k.total), vs(I.k))}
+      ${kpi('Comisión estimada', sol(com ? com.com : 0), com && com.pct ? `${pct(com.pct, 1)} de ${sol(com.gross)} instalados` : 'Aún no llegas al tramo pagado')}
+      ${kpi('Por instalar', nf(pend.length), pend.length ? (viejas ? `<span class="down">${nf(viejas)}</span> con más de 7 días` : 'ninguna pasa de 7 días') : 'no tienes pendientes')}
+    </div>`;
+    // siguiente tramo de comisión
+    let tr;
+    if (sig) {
+      const listas = pend.filter(x => x.bk).length;
+      tr = `<div class="md-big">Te ${P.C.abierto ? (sig.faltan === 1 ? 'falta' : 'faltan') : (sig.faltan === 1 ? 'faltó' : 'faltaron')} <b>${plural(sig.faltan, 'instalación', 'instalaciones')}</b> para subir de ${pct(com.pct, 1)} a <b>${pct(sig.pct, 1)}</b></div>
+        <div class="kpi"><div class="bar" style="height:10px"><i style="width:${n / (n + sig.faltan) * 100}%"></i></div></div>
+        <div class="cap" style="margin:8px 0 0">${P.C.abierto ? 'Llevas' : 'Mes cerrado:'} ${nf(n)} de ${nf(n + sig.faltan)} instalaciones que cuentan para comisión.${P.C.abierto && listas >= sig.faltan ? ` Con tus ventas por instalar te alcanza, si se instalan dentro del mes.` : ''}</div>`;
+    } else tr = `<div class="md-big">${com && com.pct ? `Ya estás en el porcentaje más alto de tu grupo: <b>${pct(com.pct, 1)}</b>` : 'No hay tramos de comisión para mostrar'}</div>`;
+    const dif = I.k.total - n;
+    if (dif > 0) tr += `<div class="cap" style="margin:6px 0 0">${plural(dif, 'instalación no cuenta', 'instalaciones no cuentan')} para comisión (considerar venta = 0).</div>`;
+    // meta: solo existe por equipo; a nivel de vendedor hay cuota Fiberlux por categoría
+    const barra = (x, mark) => `<div class="kpi"><div class="bar" style="height:10px"><i style="width:${Math.min(100, x * 100)}%"></i>${mark != null ? `<b style="left:${Math.min(100, mark * 100)}%;height:16px"></b>` : ''}</div></div>`;
+    const mesMeta = CALC.D.metas.mes;
+    let me = eq ? `<div class="md-row"><span>Instalaciones del equipo</span><b class="tnum">${nf(eq.inst)} / ${nf(eq.metaI)} · ${pct(eq.logroI)}</b></div>${barra(eq.logroI, P.M.T.esperado)}
+        <div class="cap" style="margin:8px 0 0">${estBadge(eq.estado)} Al equipo le faltan ${nf(eq.faltan)}; tú aportas ${nf(P.aporte)}. La línea negra es el avance esperado a la fecha (${pct(P.M.T.esperado)}).${/^\d{4}-\d{2}$/.test(mesMeta) && mesMeta !== F.mes ? ` La meta cargada es de ${esc(CALC.mesLargo(mesMeta))}.` : ''}</div>`
+      : `<div class="cap" style="margin:0">Tu equipo no tiene meta registrada.</div>`;
+    if (r) me += `<div class="md-row" style="margin-top:16px"><span>Tu cuota de ventas Fiberlux</span><b class="tnum">${nf(r.fx)} / ${nf(r.cuota)}</b></div>${barra(r.cuota ? r.fx / r.cuota : 0)}
+        <div class="cap" style="margin:8px 0 0">${r.faltan ? `Te ${r.faltan === 1 ? 'falta' : 'faltan'} ${plural(r.faltan, 'venta', 'ventas')} Fiberlux.` : 'Cuota cumplida.'}</div>`;
+    h += `<div class="grid g3" style="margin-top:14px">${card('Mi siguiente porcentaje', '', tr)}${card('Meta de mi equipo', 'La meta de instalaciones es por equipo, no individual', me)}</div>`;
+    const dl = []; for (let d = 1; d <= V.info.dim; d++) dl.push(d);
+    const lista = pend.length ? `<div class="md-list">${pend.slice(0, 50).map(x => `<div class="md-row"><span>${fmtDate(x.fv)} · Plan S/ ${nf(x.pl)}${x.pg ? ' · Pangea' : ''}</span><span class="badge ${x.dias > 7 ? 'b-bad' : 'b-neu'}">${plural(x.dias, 'día', 'días')}</span></div>`).join('')}</div>${pend.length > 50 ? `<div class="cap" style="margin:8px 0 0">Se muestran las 50 más antiguas de ${nf(pend.length)}.</div>` : ''}`
+      : `<div class="cap" style="margin:0">No tienes ventas en estado POR INSTALAR.</div>`;
+    h += `<div class="grid g3" style="margin-top:14px">
+      ${card('Mis ventas pendientes de instalar', 'Estado POR INSTALAR, de cualquier mes, de la más antigua a la más reciente. No se muestran datos del cliente.', lista)}
+      ${card('Mi mes día a día', '', legend([[C1, 'Ventas'], [C2, 'Instalaciones']]) + chart(w => CH.bars({ w, h: 210, labels: dl, hiIdx: c - 1, series: [{ name: 'Ventas', color: C1, values: dl.map(d => V.daily[d]) }, { name: 'Instalaciones', color: C2, values: dl.map(d => I.daily[d]) }] })))}
+    </div>`;
+    return h;
   }
 
   // ====================== VENTAS / INSTALACIONES ======================
