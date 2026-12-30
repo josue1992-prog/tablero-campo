@@ -165,7 +165,8 @@ svg text{font-family:inherit}
   <div class="top-row">
     <div class="brand"><div class="hex">Z</div><div>Tablero Campo<small>Fuerza de venta · Zaaz Perú</small></div></div>
     <div class="fresh" id="fresh"><span class="dot"></span>Cargando…</div>
-    <a class="salir" href="planos/" style="text-decoration:none;background:var(--ama-500);color:var(--mor-900)" title="Tablero de penetración de planos y ventas por canal">🗺️ Planos y Ventas</a>
+    <a class="salir" id="irOtro" href="planos/" style="text-decoration:none;background:var(--ama-500);color:var(--mor-900)" title="Tablero de penetración de planos y ventas por canal">🗺️ Planos y Ventas</a>
+    <span class="salir" id="modoEd" style="cursor:default" title="Esta vista permite cargar data. Para compartir, usa el link de solo visualización de la pestaña Cargar data." hidden>✏️ Modo edición</span>
     <button class="salir" id="salir" type="button" title="Cerrar sesión">Salir</button>
   </div>
   <nav class="tabs" id="tabs"></nav>
@@ -976,6 +977,10 @@ if (typeof module !== 'undefined') module.exports = CALC;
   const heat = v => { if (!v) return `<span class="hc" style="color:#C4C1D4">·</span>`; const bg = v >= 4 ? '#352B85' : v >= 3 ? '#5B3FD1' : v === 2 ? '#B7A9F0' : '#DCD4FA'; return `<span class="hc" style="background:${bg};color:${v >= 3 ? '#fff' : '#1B1846'}">${v}</span>`; };
   const fmtDate = s => { if (!s) return '—'; const o = CALC.sd(s); return String(o.d).padStart(2, '0') + '/' + String(o.m).padStart(2, '0') + '/' + o.y; };
 
+  // Sin ?editar el tablero es de solo visualización: no hay pestaña «Cargar data» ni se usa el Excel guardado en el navegador.
+  // Solo ordena la pantalla: lo que ven los demás cambia únicamente al subir data.json al repositorio.
+  const EDITAR = new URLSearchParams(location.search).has('editar');
+  const linkVer = () => location.origin + location.pathname.replace(/index\.html$/, '');
   const TABS = [
     { id: 'resumen', t: 'Resumen gerencial', n: '★' }, { id: 'midia', t: 'Mi día', n: '☀' },
     { id: 'ventas', t: 'Ventas', n: '1' }, { id: 'inst', t: 'Instalaciones', n: '2' }, { id: 'metas', t: 'Metas', n: '3' },
@@ -983,7 +988,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
     { id: 'com', t: 'Comisiones', n: '6' }, { id: 'cort', t: 'Cortados', n: '7' }, { id: 'comp', t: 'Comparativo', n: '8' }, { id: 'eqsup', t: 'Equipos y supervisores', n: '9' },
     { id: 'cob', t: 'Cobranza', n: '10' },
     { id: 'carga', t: 'Cargar data', n: '⬆' }
-  ];
+  ].filter(t => EDITAR || t.id !== 'carga');
   const S = {
     tab: (location.hash || '#resumen').slice(1), F: { mes: '', can: '', jef: '', eq: '', sup: '', ven: '' },
     o: { inactivos: false, semV: '', semI: '', comMes: '', cortMes: '', cortPlan: '', cortPromo: '', compMode: 'v', cobCart: 'todo', cobRank: 'eq' },
@@ -1058,12 +1063,13 @@ if (typeof module !== 'undefined') module.exports = CALC;
   }
   async function boot() {
     CH.initTip();
+    if (EDITAR) { $('#modoEd').hidden = false; $('#irOtro').href = 'planos/?editar'; }
     $('#salir').onclick = () => { SEC.salir(); location.reload(); };
     const seed = JSON.parse(document.getElementById('seed').textContent);
     let ds = seed, src = 'embebida';
     if (SEC.esCifrada(seed)) { ds = await SEC.reanudar(seed) || await pedirIngreso(seed); } else { $('#salir').hidden = true; $('#login').hidden = true; }
     try { const r = await fetch('data.json', { cache: 'no-store' }); if (r.ok) { const j = await SEC.abrir(await r.json()); if (j && j.rec) { ds = j; src = 'publicada'; } } } catch (e) { }
-    try { const l = localStorage.getItem('zaazCampoDS'); if (l) { const L = JSON.parse(l); if (L && L.rec && L.generado > ds.generado) { ds = L; src = 'local'; } } } catch (e) { }
+    if (EDITAR) try { const l = localStorage.getItem('zaazCampoDS'); if (l) { const L = JSON.parse(l); if (L && L.rec && L.generado > ds.generado) { ds = L; src = 'local'; } } } catch (e) { }
     setData(ds, src);
     setInterval(poll, 120000);
     let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 200); });
@@ -1697,6 +1703,10 @@ if (typeof module !== 'undefined') module.exports = CALC;
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn pri" id="dl">⬇ Descargar data.json</button>${S.source === 'local' ? '<button class="btn" id="reset">Volver a la data publicada</button>' : ''}</div>
       </div>
     </div>
+    <div class="card" style="margin-top:14px"><h3>Link para compartir (solo visualización)</h3>
+      <div class="cap">Quien lo abra ve y filtra la data publicada, sin la pestaña «Cargar data». Entra con el mismo ID y contraseña. No compartas el link de esta página, que termina en <b>?editar</b>.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><a href="${esc(linkVer())}" target="_blank" rel="noopener" style="overflow-wrap:anywhere">${esc(linkVer())}</a><button class="btn" id="copiaVer" type="button">Copiar link</button></div>
+    </div>
     <div class="card" style="margin-top:14px"><h3>¿Cómo se actualiza para todo el equipo?</h3>
       <ol class="howto">
         <li>Actualiza el Excel como siempre (pega la data nueva en la hoja <b>data</b>, revisa <b>Fuerza Venta</b> y las metas en <b>Panel Metas</b>).</li>
@@ -1708,6 +1718,7 @@ if (typeof module !== 'undefined') module.exports = CALC;
     </div>`;
   }
   function bindCarga() {
+    $('#copiaVer').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText(linkVer()); b.textContent = 'Copiado ✓'; } catch (x) { b.textContent = 'Copia el link de la izquierda'; } };
     const drop = $('#drop'), file = $('#file');
     drop.onclick = () => file.click();
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('ov'); };

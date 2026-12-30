@@ -232,7 +232,8 @@ table.t tbody tr.click{cursor:pointer}
   <div class="top-row">
     <div class="brand"><div class="hex">Z</div><div>Planos y Ventas<small>Penetración de planos · ventas por canal · inteligencia comercial</small></div></div>
     <div class="fresh" id="fresh"><span class="dot"></span>Cargando…</div>
-    <a class="back" href="../" title="Volver al Tablero Campo">← Tablero Campo</a>
+    <a class="back" id="irOtro" href="../" title="Volver al Tablero Campo">← Tablero Campo</a>
+    <span class="salir" id="modoEd" style="cursor:default" title="Esta vista permite cargar data. Para compartir, usa el link de solo visualización de la pestaña Cargar data." hidden>✏️ Modo edición</span>
     <button class="salir" id="salir" type="button" title="Cerrar sesión">Salir</button>
   </div>
   <nav class="tabs" id="tabs"></nav>
@@ -452,6 +453,10 @@ const CH = (() => {
   const penOk = (p, k) => k === 'all' ? true : k === 'nd' ? p == null : p == null ? false : k === 'lt5' ? p < .05 : k === 'lt10' ? p < .10 : k === 'lt15' ? p < .15 : k === 'lt20' ? p < .20 : p >= .20;
 
   // ---------- estado ----------
+  // Sin ?editar el tablero es de solo visualización: no hay pestaña «Cargar data» ni se usa el Excel guardado en el navegador.
+  // Solo ordena la pantalla: lo que ven los demás cambia únicamente al subir data.json al repositorio.
+  const EDITAR = new URLSearchParams(location.search).has('editar');
+  const linkVer = () => location.origin + location.pathname.replace(/index\.html$/, '');
   const TABS = [
     { id: 'resumen', ic: '🧭', l: 'Resumen' },
     { id: 'mapa', ic: '🗺️', l: 'Mapa comercial' },
@@ -461,7 +466,7 @@ const CH = (() => {
     { id: 'ritmo', ic: '📅', l: 'Día a día' },
     { id: 'opo', ic: '🎯', l: 'Oportunidades' },
     { id: 'carga', ic: '⬆', l: 'Cargar data' }
-  ];
+  ].filter(t => EDITAR || t.id !== 'carga');
   const S = {
     tab: 'resumen',
     F: { d: 0, h: 0, reg: '', prov: '', dist: '', sup: '', can: '', red: '', basis: 'mv', ok: true, q: '' },
@@ -472,7 +477,7 @@ const CH = (() => {
     opo: { cat: '', meta: 20, sort: 'score', dir: -1, lim: 60 },
     src: 'embebida', carga: { pasos: [], avisos: [], ok: false, ocupado: false }
   };
-  try { const g = JSON.parse(localStorage.getItem('zaazPlanosS') || 'null'); if (g && g.tab) { S.tab = g.tab; Object.assign(S.F, g.F || {}); S.map.layer = g.layer || S.map.layer; S.map.base = g.base || S.map.base; } } catch (e) { }
+  try { const g = JSON.parse(localStorage.getItem('zaazPlanosS') || 'null'); if (g && g.tab) { if (TABS.some(t => t.id === g.tab)) S.tab = g.tab; Object.assign(S.F, g.F || {}); S.map.layer = g.layer || S.map.layer; S.map.base = g.base || S.map.base; } } catch (e) { }
   const guardar = () => { try { localStorage.setItem('zaazPlanosS', JSON.stringify({ tab: S.tab, F: S.F, layer: S.map.layer, base: S.map.base })); } catch (e) { } };
 
   // ---------- datos ----------
@@ -1435,6 +1440,10 @@ const CH = (() => {
         <div id="cMapaMsg" class="cap" role="status" style="margin-top:6px"></div>
       </div>
     </div>
+    <div class="card" style="margin-top:14px"><h3>Link para compartir (solo visualización)</h3>
+      <div class="cap">Quien lo abra ve y filtra la data publicada, sin la pestaña «Cargar data». Entra con el mismo ID y contraseña. No compartas el link de esta página, que termina en <b>?editar</b>.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><a href="${esc(linkVer())}" target="_blank" rel="noopener" style="overflow-wrap:anywhere">${esc(linkVer())}</a><button class="btn" id="copiaVer" type="button">Copiar link</button></div>
+    </div>
     <div class="card mt"><h3>¿Cómo se actualiza para todo el equipo?</h3>
       <ol class="howto">
         <li>Actualiza el Excel como siempre (la hoja de planos <b>DASHBOARD_ZONAS_DATA_…</b> y la hoja <b>data</b>) y guárdalo.</li>
@@ -1447,6 +1456,7 @@ const CH = (() => {
     </div>`;
   }
   function bindCarga() {
+    $('#copiaVer').onclick = async e => { const b = e.target; try { await navigator.clipboard.writeText(linkVer()); b.textContent = 'Copiado ✓'; } catch (x) { b.textContent = 'Copia el link de la izquierda'; } };
     const drop = $('#drop'), file = $('#file');
     drop.onclick = () => file.click();
     drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } };
@@ -1629,6 +1639,7 @@ const CH = (() => {
   }
   async function boot() {
     CH.initTip();
+    if (EDITAR) { $('#modoEd').hidden = false; $('#irOtro').href = '../?editar'; }
     $('#salir').onclick = () => { SEC.salir(); location.reload(); };
     const seed = JSON.parse(document.getElementById('seed').textContent);
     let ds = seed;
@@ -1636,7 +1647,7 @@ const CH = (() => {
     if (!ds || !ds.ventas) { $('#main').innerHTML = empty('No hay data cargada. Ejecuta herramientas/preparar_planos.py con el Excel.'); return; }
     let src = 'embebida';
     const p = await publicada(); if (p && p.generado >= ds.generado) { ds = p; src = 'publicada'; }
-    const l = await local(); if (l && (l.generado > ds.generado || (l.generado === ds.generado && src === 'embebida'))) { ds = l; src = 'local'; }
+    const l = EDITAR ? await local() : null; if (l && (l.generado > ds.generado || (l.generado === ds.generado && src === 'embebida'))) { ds = l; src = 'local'; }
     setData(ds, src);
     cargarPol();
     setInterval(revisar, 120000);
